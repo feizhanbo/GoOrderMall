@@ -1,0 +1,2482 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "ID": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]{0,19}$",
+      "format": "uint64-id",
+      "description": "十进制 uint64 ID；应用另检查 <=18446744073709551615。"
+    },
+    "Account": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_]{3,31}$",
+      "description": "按 ASCII 小写规范化；不裁剪；规范化用户名不可修改或复用。"
+    },
+    "Password": {
+      "type": "string",
+      "minLength": 12,
+      "maxLength": 64,
+      "format": "password-utf8-72",
+      "writeOnly": true,
+      "description": "UTF-8 至多 72 字节；不裁剪或规范化；应用必须校验字节上限。"
+    },
+    "Credentials": {
+      "type": "object",
+      "properties": {
+        "account": {
+          "$ref": "#/$defs/Account"
+        },
+        "password": {
+          "$ref": "#/$defs/Password"
+        }
+      },
+      "required": [
+        "account",
+        "password"
+      ],
+      "additionalProperties": false
+    },
+    "RefreshRequest": {
+      "type": "object",
+      "properties": {
+        "refresh_token": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "writeOnly": true
+        }
+      },
+      "required": [
+        "refresh_token"
+      ],
+      "additionalProperties": false
+    },
+    "User": {
+      "type": "object",
+      "properties": {
+        "user_id": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$",
+          "format": "uint64-id",
+          "description": "十进制 uint64 ID；应用另检查 <=18446744073709551615。"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[a-z][a-z0-9_]{3,31}$"
+        },
+        "nickname": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "avatar_url": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uri",
+              "pattern": "^https://[^/?#]+",
+              "maxLength": 512
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "user_id",
+        "username",
+        "nickname",
+        "avatar_url"
+      ],
+      "additionalProperties": false
+    },
+    "ProfilePatch": {
+      "type": "object",
+      "properties": {
+        "nickname": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "avatar_url": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uri",
+              "pattern": "^https://[^/?#]+",
+              "maxLength": 512
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "minProperties": 1
+    },
+    "Admin": {
+      "type": "object",
+      "properties": {
+        "admin_id": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$",
+          "format": "uint64-id",
+          "description": "十进制 uint64 ID；应用另检查 <=18446744073709551615。"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[a-z][a-z0-9_]{3,31}$"
+        },
+        "roles": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "SUPER_ADMIN",
+              "PRODUCT_OPERATOR",
+              "AUDITOR",
+              "INVENTORY_OPERATOR"
+            ]
+          },
+          "maxItems": 4,
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "admin_id",
+        "username",
+        "roles"
+      ],
+      "additionalProperties": false
+    },
+    "UserTokens": {
+      "type": "object",
+      "properties": {
+        "access_token": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "refresh_token": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "token_type": {
+          "const": "Bearer"
+        },
+        "expires_in": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 900
+        },
+        "session_expires_at": {
+          "$ref": "common.json#/$defs/Timestamp"
+        },
+        "user": {
+          "$ref": "#/$defs/User"
+        }
+      },
+      "required": [
+        "access_token",
+        "refresh_token",
+        "token_type",
+        "expires_in",
+        "session_expires_at",
+        "user"
+      ],
+      "additionalProperties": false
+    },
+    "AdminTokens": {
+      "type": "object",
+      "properties": {
+        "access_token": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "refresh_token": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "token_type": {
+          "const": "Bearer"
+        },
+        "expires_in": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 900
+        },
+        "session_expires_at": {
+          "$ref": "common.json#/$defs/Timestamp"
+        },
+        "admin": {
+          "$ref": "#/$defs/Admin"
+        }
+      },
+      "required": [
+        "access_token",
+        "refresh_token",
+        "token_type",
+        "expires_in",
+        "session_expires_at",
+        "admin"
+      ],
+      "additionalProperties": false
+    },
+    "Empty": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "AddressCreate": {
+      "type": "object",
+      "properties": {
+        "recipient_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "province": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "city": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "district": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "detail": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "postal_code": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "is_default": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "recipient_name",
+        "phone",
+        "province",
+        "city",
+        "district",
+        "detail"
+      ],
+      "additionalProperties": false
+    },
+    "AddressPatch": {
+      "type": "object",
+      "properties": {
+        "recipient_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "province": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "city": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "district": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "detail": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "postal_code": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "is_default": {
+          "type": "boolean"
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "minProperties": 1
+    },
+    "Address": {
+      "type": "object",
+      "properties": {
+        "recipient_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "province": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "city": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "district": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "detail": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "postal_code": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "is_default": {
+          "type": "boolean"
+        },
+        "address_id": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$",
+          "format": "uint64-id",
+          "description": "十进制 uint64 ID；应用另检查 <=18446744073709551615。"
+        }
+      },
+      "required": [
+        "recipient_name",
+        "phone",
+        "province",
+        "city",
+        "district",
+        "detail",
+        "postal_code",
+        "is_default",
+        "address_id"
+      ],
+      "additionalProperties": false
+    },
+    "AddressList": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Address"
+          },
+          "maxItems": 20
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "additionalProperties": false
+    },
+    "CategoryCreate": {
+      "type": "object",
+      "properties": {
+        "parent_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,19}$",
+              "format": "uint64-id",
+              "description": "十进制 uint64 ID；应用另检查 <=18446744073709551615。"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "category_code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "sort_order": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "ENABLED",
+            "DISABLED"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "parent_id",
+        "category_code",
+        "name",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "CategoryPatch": {
+      "type": "object",
+      "properties": {
+        "parent_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,19}$",
+              "format": "uint64-id",
+              "description": "十进制 uint64 ID；应用另检查 <=18446744073709551615。"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "category_code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "sort_order": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "ENABLED",
+            "DISABLED"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "reason"
+      ],
+      "additionalProperties": false,
+      "minProperties": 2
+    },
+    "Category": {
+      "type": "object",
+      "properties": {
+        "parent_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,19}$",
+              "format": "uint64-id",
+              "description": "十进制 uint64 ID；应用另检查 <=18446744073709551615。"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "category_code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "sort_order": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "ENABLED",
+            "DISABLED"
+          ]
+        },
+        "category_id": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$",
+          "format": "uint64-id",
+          "description": "十进制 uint64 ID；应用另检查 <=18446744073709551615。"
+        },
+        "level": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3
+        }
+      },
+      "required": [
+        "parent_id",
+        "category_code",
+        "name",
+        "sort_order",
+        "status",
+        "category_id",
+        "level"
+      ],
+      "additionalProperties": false
+    },
+    "CategoryList": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Category"
+          }
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "additionalProperties": false
+    },
+    "ProductCreate": {
+      "type": "object",
+      "properties": {
+        "category_id": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$",
+          "format": "uint64-id",
+          "description": "十进制 uint64 ID；应用另检查 <=18446744073709551615。"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "subtitle": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 65535,
+              "format": "mysql-text-utf8"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "images": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://[^/?#]+",
+            "maxLength": 512
+          },
+          "maxItems": 9
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "category_id",
+        "name",
+        "images",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "ProductPatch": {
+      "type": "object",
+      "properties": {
+        "category_id": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$",
+          "format": "uint64-id",
+          "description": "十进制 uint64 ID；应用另检查 <=18446744073709551615。"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "subtitle": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 65535,
+              "format": "mysql-text-utf8"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "images": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://[^/?#]+",
+            "maxLength": 512
+          },
+          "maxItems": 9
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "reason"
+      ],
+      "additionalProperties": false,
+      "minProperties": 2
+    },
+    "Reason": {
+      "type": "object",
+      "properties": {
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "SKUCreate": {
+      "type": "object",
+      "properties": {
+        "sku_code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "sku_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "attributes": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sale_price": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 18446744073709551615
+        },
+        "market_price": {
+          "$ref": "common.json#/$defs/Money"
+        },
+        "currency": {
+          "const": "CNY"
+        },
+        "weight_gram": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "ENABLED",
+            "DISABLED"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "sku_code",
+        "sku_name",
+        "sale_price",
+        "market_price",
+        "currency",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "SKUPatch": {
+      "type": "object",
+      "properties": {
+        "sku_code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "sku_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "attributes": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sale_price": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 18446744073709551615
+        },
+        "market_price": {
+          "$ref": "common.json#/$defs/Money"
+        },
+        "currency": {
+          "const": "CNY"
+        },
+        "weight_gram": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "ENABLED",
+            "DISABLED"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "reason"
+      ],
+      "additionalProperties": false,
+      "minProperties": 2
+    },
+    "SKU": {
+      "type": "object",
+      "properties": {
+        "sku_code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "sku_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "attributes": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sale_price": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 18446744073709551615
+        },
+        "market_price": {
+          "$ref": "common.json#/$defs/Money"
+        },
+        "currency": {
+          "const": "CNY"
+        },
+        "weight_gram": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "ENABLED",
+            "DISABLED"
+          ]
+        },
+        "sku_id": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$",
+          "format": "uint64-id",
+          "description": "十进制 uint64 ID；应用另检查 <=18446744073709551615。"
+        },
+        "product_id": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$",
+          "format": "uint64-id",
+          "description": "十进制 uint64 ID；应用另检查 <=18446744073709551615。"
+        },
+        "sku_no": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "sku_code",
+        "sku_name",
+        "attributes",
+        "sale_price",
+        "market_price",
+        "currency",
+        "weight_gram",
+        "status",
+        "sku_id",
+        "product_id",
+        "sku_no"
+      ],
+      "additionalProperties": false
+    },
+    "Product": {
+      "type": "object",
+      "properties": {
+        "category_id": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$",
+          "format": "uint64-id",
+          "description": "十进制 uint64 ID；应用另检查 <=18446744073709551615。"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "subtitle": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 65535,
+              "format": "mysql-text-utf8"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "images": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://[^/?#]+",
+            "maxLength": 512
+          },
+          "maxItems": 9
+        },
+        "product_id": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$",
+          "format": "uint64-id",
+          "description": "十进制 uint64 ID；应用另检查 <=18446744073709551615。"
+        },
+        "spu_no": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "DRAFT",
+            "ON_SALE"
+          ]
+        },
+        "skus": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SKU"
+          }
+        }
+      },
+      "required": [
+        "category_id",
+        "name",
+        "subtitle",
+        "description",
+        "images",
+        "product_id",
+        "spu_no",
+        "status",
+        "skus"
+      ],
+      "additionalProperties": false
+    },
+    "ProductSummary": {
+      "type": "object",
+      "properties": {
+        "category_id": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$",
+          "format": "uint64-id",
+          "description": "十进制 uint64 ID；应用另检查 <=18446744073709551615。"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "subtitle": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 65535,
+              "format": "mysql-text-utf8"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "images": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://[^/?#]+",
+            "maxLength": 512
+          },
+          "maxItems": 9
+        },
+        "product_id": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$",
+          "format": "uint64-id",
+          "description": "十进制 uint64 ID；应用另检查 <=18446744073709551615。"
+        },
+        "spu_no": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "DRAFT",
+            "ON_SALE"
+          ]
+        }
+      },
+      "required": [
+        "category_id",
+        "name",
+        "subtitle",
+        "description",
+        "images",
+        "product_id",
+        "spu_no",
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    "ProductPage": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ProductSummary"
+          }
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 18446744073709551615
+        },
+        "page_size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        }
+      },
+      "required": [
+        "items",
+        "page",
+        "page_size",
+        "total"
+      ],
+      "additionalProperties": false
+    },
+    "SKUPage": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SKU"
+          }
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 18446744073709551615
+        },
+        "page_size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        }
+      },
+      "required": [
+        "items",
+        "page",
+        "page_size",
+        "total"
+      ],
+      "additionalProperties": false
+    },
+    "CartAdd": {
+      "type": "object",
+      "properties": {
+        "sku_id": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$",
+          "format": "uint64-id",
+          "description": "十进制 uint64 ID；应用另检查 <=18446744073709551615。"
+        },
+        "quantity": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 999
+        }
+      },
+      "required": [
+        "sku_id",
+        "quantity"
+      ],
+      "additionalProperties": false
+    },
+    "CartPatch": {
+      "type": "object",
+      "properties": {
+        "quantity": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 999
+        },
+        "selected": {
+          "type": "boolean"
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "minProperties": 1
+    },
+    "CartItem": {
+      "type": "object",
+      "properties": {
+        "item_id": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$",
+          "format": "uint64-id",
+          "description": "十进制 uint64 ID；应用另检查 <=18446744073709551615。"
+        },
+        "sku_id": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$",
+          "format": "uint64-id",
+          "description": "十进制 uint64 ID；应用另检查 <=18446744073709551615。"
+        },
+        "quantity": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 999
+        },
+        "selected": {
+          "type": "boolean"
+        },
+        "available": {
+          "type": "boolean"
+        },
+        "unavailable_reason": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "PRODUCT_UNAVAILABLE"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "product": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProductSummary"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sku": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SKU"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "item_id",
+        "sku_id",
+        "quantity",
+        "selected",
+        "available",
+        "unavailable_reason",
+        "product",
+        "sku"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "available": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "unavailable_reason": {
+                "type": "null"
+              },
+              "product": {
+                "$ref": "#/$defs/ProductSummary"
+              },
+              "sku": {
+                "$ref": "#/$defs/SKU"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "unavailable_reason": {
+                "const": "PRODUCT_UNAVAILABLE"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "Cart": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CartItem"
+          },
+          "maxItems": 200
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "additionalProperties": false
+    },
+    "AuditSnapshot": {
+      "type": "object",
+      "properties": {
+        "category_id": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$",
+          "format": "uint64-id",
+          "description": "十进制 uint64 ID；应用另检查 <=18446744073709551615。"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "subtitle": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 65535,
+              "format": "mysql-text-utf8"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "images": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://[^/?#]+",
+            "maxLength": 512
+          },
+          "maxItems": 9
+        },
+        "sku_code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "sku_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "attributes": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sale_price": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 18446744073709551615
+        },
+        "market_price": {
+          "$ref": "common.json#/$defs/Money"
+        },
+        "currency": {
+          "const": "CNY"
+        },
+        "weight_gram": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "DRAFT",
+            "ON_SALE",
+            "ENABLED",
+            "DISABLED"
+          ]
+        },
+        "parent_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,19}$",
+              "format": "uint64-id",
+              "description": "十进制 uint64 ID；应用另检查 <=18446744073709551615。"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "category_code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "sort_order": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        "roles": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "SUPER_ADMIN",
+              "PRODUCT_OPERATOR",
+              "AUDITOR",
+              "INVENTORY_OPERATOR"
+            ]
+          },
+          "maxItems": 4
+        },
+        "account_status": {
+          "type": "string",
+          "enum": [
+            "NORMAL",
+            "DISABLED",
+            "LOCKED"
+          ]
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "AuditPayload": {
+      "type": "object",
+      "properties": {
+        "operator_type": {
+          "type": "string",
+          "enum": [
+            "ADMIN",
+            "BOOTSTRAP"
+          ]
+        },
+        "operator_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,19}$",
+              "format": "uint64-id",
+              "description": "十进制 uint64 ID；应用另检查 <=18446744073709551615。"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "module": {
+          "type": "string",
+          "enum": [
+            "admin",
+            "product",
+            "inventory",
+            "payment"
+          ]
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "admin.create",
+            "admin.roles.set",
+            "admin.status.set",
+            "category.create",
+            "category.update",
+            "product.create",
+            "product.update",
+            "product.publish",
+            "product.unpublish",
+            "sku.create",
+            "sku.update",
+            "inventory.adjust",
+            "payment.mock.trigger"
+          ]
+        },
+        "target_type": {
+          "type": "string",
+          "enum": [
+            "Admin",
+            "Category",
+            "Product",
+            "SKU",
+            "InventoryAdjustment",
+            "MockPaymentOperation"
+          ]
+        },
+        "target_id": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$",
+          "format": "uint64-id",
+          "description": "十进制 uint64 ID；应用另检查 <=18446744073709551615。"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "before_data": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AuditSnapshot"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "after_data": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/AuditSnapshot"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "adjustment_no": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+                }
+              },
+              "required": [
+                "adjustment_no"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "payment_no": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{32}$"
+                },
+                "scenario": {
+                  "type": "string",
+                  "enum": [
+                    "SUCCESS",
+                    "FAILURE",
+                    "UNKNOWN",
+                    "DELAY",
+                    "DROP",
+                    "DUPLICATE",
+                    "OUT_OF_ORDER",
+                    "DOUBLE_CHARGE"
+                  ]
+                }
+              },
+              "required": [
+                "payment_no",
+                "scenario"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "operator_type",
+        "operator_id",
+        "module",
+        "action",
+        "target_type",
+        "target_id",
+        "reason",
+        "request_id",
+        "before_data",
+        "after_data"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "operator_type": {
+                "const": "BOOTSTRAP"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "operator_id": {
+                "type": "null"
+              },
+              "module": {
+                "const": "admin"
+              },
+              "action": {
+                "const": "admin.create"
+              },
+              "target_type": {
+                "const": "Admin"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "operator_id": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,19}$",
+                "format": "uint64-id",
+                "description": "十进制 uint64 ID；应用另检查 <=18446744073709551615。"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "action": {
+                "pattern": "^admin\\."
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "target_type": {
+                "const": "Admin"
+              },
+              "module": {
+                "const": "admin"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "action": {
+                "pattern": "^category\\."
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "target_type": {
+                "const": "Category"
+              },
+              "module": {
+                "const": "product"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "action": {
+                "pattern": "^product\\."
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "target_type": {
+                "const": "Product"
+              },
+              "module": {
+                "const": "product"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "action": {
+                "pattern": "^sku\\."
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "target_type": {
+                "const": "SKU"
+              },
+              "module": {
+                "const": "product"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "target_type": {
+                "const": "Category"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "before_data": {
+                "properties": {
+                  "name": {
+                    "maxLength": 128
+                  }
+                }
+              },
+              "after_data": {
+                "properties": {
+                  "name": {
+                    "maxLength": 128
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "anyOf": [
+              {
+                "properties": {
+                  "module": {
+                    "const": "inventory"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "action": {
+                    "const": "inventory.adjust"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "target_type": {
+                    "const": "InventoryAdjustment"
+                  }
+                }
+              }
+            ]
+          },
+          "then": {
+            "properties": {
+              "module": {
+                "const": "inventory"
+              },
+              "action": {
+                "const": "inventory.adjust"
+              },
+              "target_type": {
+                "const": "InventoryAdjustment"
+              },
+              "operator_type": {
+                "const": "ADMIN"
+              },
+              "before_data": {
+                "type": "null"
+              },
+              "after_data": {
+                "type": "object",
+                "properties": {
+                  "adjustment_no": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+                  }
+                },
+                "required": [
+                  "adjustment_no"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "else": {
+            "if": {
+              "anyOf": [
+                {
+                  "properties": {
+                    "module": {
+                      "const": "payment"
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "action": {
+                      "const": "payment.mock.trigger"
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "target_type": {
+                      "const": "MockPaymentOperation"
+                    }
+                  }
+                }
+              ]
+            },
+            "then": {
+              "properties": {
+                "module": {
+                  "const": "payment"
+                },
+                "action": {
+                  "const": "payment.mock.trigger"
+                },
+                "target_type": {
+                  "const": "MockPaymentOperation"
+                },
+                "operator_type": {
+                  "const": "ADMIN"
+                },
+                "before_data": {
+                  "type": "null"
+                },
+                "after_data": {
+                  "type": "object",
+                  "properties": {
+                    "payment_no": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{32}$"
+                    },
+                    "scenario": {
+                      "type": "string",
+                      "enum": [
+                        "SUCCESS",
+                        "FAILURE",
+                        "UNKNOWN",
+                        "DELAY",
+                        "DROP",
+                        "DUPLICATE",
+                        "OUT_OF_ORDER",
+                        "DOUBLE_CHARGE"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "payment_no",
+                    "scenario"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "after_data": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/AuditSnapshot"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "AuditLog": {
+      "type": "object",
+      "properties": {
+        "operator_type": {
+          "type": "string",
+          "enum": [
+            "ADMIN",
+            "BOOTSTRAP"
+          ]
+        },
+        "operator_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,19}$",
+              "format": "uint64-id",
+              "description": "十进制 uint64 ID；应用另检查 <=18446744073709551615。"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "module": {
+          "type": "string",
+          "enum": [
+            "admin",
+            "product",
+            "inventory",
+            "payment"
+          ]
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "admin.create",
+            "admin.roles.set",
+            "admin.status.set",
+            "category.create",
+            "category.update",
+            "product.create",
+            "product.update",
+            "product.publish",
+            "product.unpublish",
+            "sku.create",
+            "sku.update",
+            "inventory.adjust",
+            "payment.mock.trigger"
+          ]
+        },
+        "target_type": {
+          "type": "string",
+          "enum": [
+            "Admin",
+            "Category",
+            "Product",
+            "SKU",
+            "InventoryAdjustment",
+            "MockPaymentOperation"
+          ]
+        },
+        "target_id": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$",
+          "format": "uint64-id",
+          "description": "十进制 uint64 ID；应用另检查 <=18446744073709551615。"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "before_data": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AuditSnapshot"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "after_data": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/AuditSnapshot"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "adjustment_no": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+                }
+              },
+              "required": [
+                "adjustment_no"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "payment_no": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{32}$"
+                },
+                "scenario": {
+                  "type": "string",
+                  "enum": [
+                    "SUCCESS",
+                    "FAILURE",
+                    "UNKNOWN",
+                    "DELAY",
+                    "DROP",
+                    "DUPLICATE",
+                    "OUT_OF_ORDER",
+                    "DOUBLE_CHARGE"
+                  ]
+                }
+              },
+              "required": [
+                "payment_no",
+                "scenario"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "event_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 36
+        },
+        "trace_id": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "occurred_at": {
+          "$ref": "common.json#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "operator_type",
+        "operator_id",
+        "module",
+        "action",
+        "target_type",
+        "target_id",
+        "reason",
+        "request_id",
+        "before_data",
+        "after_data",
+        "event_id",
+        "trace_id",
+        "occurred_at"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "operator_type": {
+                "const": "BOOTSTRAP"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "operator_id": {
+                "type": "null"
+              },
+              "module": {
+                "const": "admin"
+              },
+              "action": {
+                "const": "admin.create"
+              },
+              "target_type": {
+                "const": "Admin"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "operator_id": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,19}$",
+                "format": "uint64-id",
+                "description": "十进制 uint64 ID；应用另检查 <=18446744073709551615。"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "action": {
+                "pattern": "^admin\\."
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "target_type": {
+                "const": "Admin"
+              },
+              "module": {
+                "const": "admin"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "action": {
+                "pattern": "^category\\."
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "target_type": {
+                "const": "Category"
+              },
+              "module": {
+                "const": "product"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "action": {
+                "pattern": "^product\\."
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "target_type": {
+                "const": "Product"
+              },
+              "module": {
+                "const": "product"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "action": {
+                "pattern": "^sku\\."
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "target_type": {
+                "const": "SKU"
+              },
+              "module": {
+                "const": "product"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "target_type": {
+                "const": "Category"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "before_data": {
+                "properties": {
+                  "name": {
+                    "maxLength": 128
+                  }
+                }
+              },
+              "after_data": {
+                "properties": {
+                  "name": {
+                    "maxLength": 128
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "anyOf": [
+              {
+                "properties": {
+                  "module": {
+                    "const": "inventory"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "action": {
+                    "const": "inventory.adjust"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "target_type": {
+                    "const": "InventoryAdjustment"
+                  }
+                }
+              }
+            ]
+          },
+          "then": {
+            "properties": {
+              "module": {
+                "const": "inventory"
+              },
+              "action": {
+                "const": "inventory.adjust"
+              },
+              "target_type": {
+                "const": "InventoryAdjustment"
+              },
+              "operator_type": {
+                "const": "ADMIN"
+              },
+              "before_data": {
+                "type": "null"
+              },
+              "after_data": {
+                "type": "object",
+                "properties": {
+                  "adjustment_no": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+                  }
+                },
+                "required": [
+                  "adjustment_no"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "else": {
+            "if": {
+              "anyOf": [
+                {
+                  "properties": {
+                    "module": {
+                      "const": "payment"
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "action": {
+                      "const": "payment.mock.trigger"
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "target_type": {
+                      "const": "MockPaymentOperation"
+                    }
+                  }
+                }
+              ]
+            },
+            "then": {
+              "properties": {
+                "module": {
+                  "const": "payment"
+                },
+                "action": {
+                  "const": "payment.mock.trigger"
+                },
+                "target_type": {
+                  "const": "MockPaymentOperation"
+                },
+                "operator_type": {
+                  "const": "ADMIN"
+                },
+                "before_data": {
+                  "type": "null"
+                },
+                "after_data": {
+                  "type": "object",
+                  "properties": {
+                    "payment_no": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{32}$"
+                    },
+                    "scenario": {
+                      "type": "string",
+                      "enum": [
+                        "SUCCESS",
+                        "FAILURE",
+                        "UNKNOWN",
+                        "DELAY",
+                        "DROP",
+                        "DUPLICATE",
+                        "OUT_OF_ORDER",
+                        "DOUBLE_CHARGE"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "payment_no",
+                    "scenario"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "after_data": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/AuditSnapshot"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "AuditPage": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AuditLog"
+          }
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 18446744073709551615
+        },
+        "page_size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        }
+      },
+      "required": [
+        "items",
+        "page",
+        "page_size",
+        "total"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

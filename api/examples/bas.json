@@ -1,0 +1,381 @@
+{
+  "Credentials": {
+    "account": "Alice_01",
+    "password": "ExamplePass123"
+  },
+  "RefreshRequest": {
+    "refresh_token": "fixture-refresh-token"
+  },
+  "User": {
+    "user_id": "1",
+    "username": "alice_01",
+    "nickname": null,
+    "avatar_url": null
+  },
+  "Admin": {
+    "admin_id": "1",
+    "username": "admin_01",
+    "roles": [
+      "SUPER_ADMIN"
+    ]
+  },
+  "ProfilePatch": {
+    "nickname": "昵称"
+  },
+  "Empty": {},
+  "AddressCreate": {
+    "recipient_name": "测试收件人",
+    "phone": "00000000000",
+    "province": "测试省",
+    "city": "测试市",
+    "district": "测试区",
+    "detail": "测试地址"
+  },
+  "AddressPatch": {
+    "is_default": true
+  },
+  "CategoryCreate": {
+    "parent_id": null,
+    "category_code": "TEST",
+    "name": "测试类目",
+    "reason": "创建测试类目"
+  },
+  "CategoryPatch": {
+    "name": "更新类目",
+    "reason": "更名"
+  },
+  "ProductCreate": {
+    "category_id": "1",
+    "name": "测试商品",
+    "images": [
+      "https://example.com/product.png"
+    ],
+    "reason": "创建测试商品"
+  },
+  "ProductPatch": {
+    "images": [],
+    "reason": "清空图片"
+  },
+  "Reason": {
+    "reason": "运营维护"
+  },
+  "SKUCreate": {
+    "sku_code": "TEST-1",
+    "sku_name": "规格一",
+    "sale_price": 100,
+    "market_price": 0,
+    "currency": "CNY",
+    "reason": "创建规格"
+  },
+  "SKUPatch": {
+    "sale_price": 200,
+    "reason": "调整价格"
+  },
+  "CartAdd": {
+    "sku_id": "1",
+    "quantity": 1
+  },
+  "CartPatch": {
+    "selected": false
+  },
+  "UserTokens": {
+    "access_token": "fixture-access-token",
+    "refresh_token": "fixture-refresh-token",
+    "token_type": "Bearer",
+    "expires_in": 900,
+    "session_expires_at": "2026-11-20T00:00:00.000Z",
+    "user": {
+      "user_id": "1",
+      "username": "alice_01",
+      "nickname": null,
+      "avatar_url": null
+    }
+  },
+  "AdminTokens": {
+    "access_token": "fixture-access-token",
+    "refresh_token": "fixture-refresh-token",
+    "token_type": "Bearer",
+    "expires_in": 900,
+    "session_expires_at": "2026-11-20T00:00:00.000Z",
+    "admin": {
+      "admin_id": "1",
+      "username": "admin_01",
+      "roles": [
+        "SUPER_ADMIN"
+      ]
+    }
+  },
+  "Address": {
+    "recipient_name": "测试收件人",
+    "phone": "00000000000",
+    "province": "测试省",
+    "city": "测试市",
+    "district": "测试区",
+    "detail": "测试地址",
+    "address_id": "1",
+    "postal_code": null,
+    "is_default": true
+  },
+  "AddressList": {
+    "items": [
+      {
+        "recipient_name": "测试收件人",
+        "phone": "00000000000",
+        "province": "测试省",
+        "city": "测试市",
+        "district": "测试区",
+        "detail": "测试地址",
+        "address_id": "1",
+        "postal_code": null,
+        "is_default": true
+      }
+    ]
+  },
+  "Category": {
+    "parent_id": null,
+    "category_code": "TEST",
+    "name": "测试类目",
+    "category_id": "1",
+    "level": 1,
+    "sort_order": 0,
+    "status": "ENABLED"
+  },
+  "CategoryList": {
+    "items": [
+      {
+        "parent_id": null,
+        "category_code": "TEST",
+        "name": "测试类目",
+        "category_id": "1",
+        "level": 1,
+        "sort_order": 0,
+        "status": "ENABLED"
+      }
+    ]
+  },
+  "SKU": {
+    "sku_code": "TEST-1",
+    "sku_name": "规格一",
+    "sale_price": 100,
+    "market_price": 0,
+    "currency": "CNY",
+    "sku_id": "1",
+    "product_id": "1",
+    "sku_no": "SKU1",
+    "attributes": null,
+    "weight_gram": null,
+    "status": "ENABLED"
+  },
+  "ProductSummary": {
+    "category_id": "1",
+    "name": "测试商品",
+    "images": [
+      "https://example.com/product.png"
+    ],
+    "product_id": "1",
+    "spu_no": "SPU1",
+    "subtitle": null,
+    "description": null,
+    "status": "ON_SALE"
+  },
+  "Product": {
+    "category_id": "1",
+    "name": "测试商品",
+    "images": [
+      "https://example.com/product.png"
+    ],
+    "product_id": "1",
+    "spu_no": "SPU1",
+    "subtitle": null,
+    "description": null,
+    "status": "ON_SALE",
+    "skus": [
+      {
+        "sku_code": "TEST-1",
+        "sku_name": "规格一",
+        "sale_price": 100,
+        "market_price": 0,
+        "currency": "CNY",
+        "sku_id": "1",
+        "product_id": "1",
+        "sku_no": "SKU1",
+        "attributes": null,
+        "weight_gram": null,
+        "status": "ENABLED"
+      }
+    ]
+  },
+  "ProductPage": {
+    "items": [
+      {
+        "category_id": "1",
+        "name": "测试商品",
+        "images": [
+          "https://example.com/product.png"
+        ],
+        "product_id": "1",
+        "spu_no": "SPU1",
+        "subtitle": null,
+        "description": null,
+        "status": "ON_SALE"
+      }
+    ],
+    "page": 1,
+    "page_size": 20,
+    "total": 1
+  },
+  "SKUPage": {
+    "items": [
+      {
+        "sku_code": "TEST-1",
+        "sku_name": "规格一",
+        "sale_price": 100,
+        "market_price": 0,
+        "currency": "CNY",
+        "sku_id": "1",
+        "product_id": "1",
+        "sku_no": "SKU1",
+        "attributes": null,
+        "weight_gram": null,
+        "status": "ENABLED"
+      }
+    ],
+    "page": 1,
+    "page_size": 20,
+    "total": 1
+  },
+  "CartItem": {
+    "item_id": "1",
+    "sku_id": "1",
+    "quantity": 1,
+    "selected": true,
+    "available": true,
+    "unavailable_reason": null,
+    "product": {
+      "category_id": "1",
+      "name": "测试商品",
+      "images": [
+        "https://example.com/product.png"
+      ],
+      "product_id": "1",
+      "spu_no": "SPU1",
+      "subtitle": null,
+      "description": null,
+      "status": "ON_SALE"
+    },
+    "sku": {
+      "sku_code": "TEST-1",
+      "sku_name": "规格一",
+      "sale_price": 100,
+      "market_price": 0,
+      "currency": "CNY",
+      "sku_id": "1",
+      "product_id": "1",
+      "sku_no": "SKU1",
+      "attributes": null,
+      "weight_gram": null,
+      "status": "ENABLED"
+    }
+  },
+  "Cart": {
+    "items": [
+      {
+        "item_id": "1",
+        "sku_id": "1",
+        "quantity": 1,
+        "selected": true,
+        "available": true,
+        "unavailable_reason": null,
+        "product": {
+          "category_id": "1",
+          "name": "测试商品",
+          "images": [
+            "https://example.com/product.png"
+          ],
+          "product_id": "1",
+          "spu_no": "SPU1",
+          "subtitle": null,
+          "description": null,
+          "status": "ON_SALE"
+        },
+        "sku": {
+          "sku_code": "TEST-1",
+          "sku_name": "规格一",
+          "sale_price": 100,
+          "market_price": 0,
+          "currency": "CNY",
+          "sku_id": "1",
+          "product_id": "1",
+          "sku_no": "SKU1",
+          "attributes": null,
+          "weight_gram": null,
+          "status": "ENABLED"
+        }
+      }
+    ]
+  },
+  "AuditSnapshot": {
+    "sale_price": 100
+  },
+  "AuditPayload": {
+    "operator_type": "ADMIN",
+    "operator_id": "1",
+    "module": "product",
+    "action": "sku.update",
+    "target_type": "SKU",
+    "target_id": "1",
+    "reason": "调整价格",
+    "request_id": "fixture-request",
+    "before_data": {
+      "sale_price": 100
+    },
+    "after_data": {
+      "sale_price": 200
+    }
+  },
+  "AuditLog": {
+    "operator_type": "ADMIN",
+    "operator_id": "1",
+    "module": "product",
+    "action": "sku.update",
+    "target_type": "SKU",
+    "target_id": "1",
+    "reason": "调整价格",
+    "request_id": "fixture-request",
+    "before_data": {
+      "sale_price": 100
+    },
+    "after_data": {
+      "sale_price": 200
+    },
+    "event_id": "12345678-1234-1234-1234-123456789abc",
+    "trace_id": "fixture-trace",
+    "occurred_at": "2026-11-13T00:00:00.000Z"
+  },
+  "AuditPage": {
+    "items": [
+      {
+        "operator_type": "ADMIN",
+        "operator_id": "1",
+        "module": "product",
+        "action": "sku.update",
+        "target_type": "SKU",
+        "target_id": "1",
+        "reason": "调整价格",
+        "request_id": "fixture-request",
+        "before_data": {
+          "sale_price": 100
+        },
+        "after_data": {
+          "sale_price": 200
+        },
+        "event_id": "12345678-1234-1234-1234-123456789abc",
+        "trace_id": "fixture-trace",
+        "occurred_at": "2026-11-13T00:00:00.000Z"
+      }
+    ],
+    "page": 1,
+    "page_size": 20,
+    "total": 1
+  }
+}

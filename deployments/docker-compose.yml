@@ -1,0 +1,45 @@
+services:
+  mysql:
+    image: mysql:8.0.12
+    environment:
+      MYSQL_ROOT_PASSWORD: ${ORDERSYS_TEST_MYSQL_ROOT_PASSWORD:?set test password}
+      MYSQL_ROOT_HOST: '%'
+    ports:
+      - "127.0.0.1:13308:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_ROOT_PASSWORD mysqladmin ping -h 127.0.0.1 -u root --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+  redis:
+    image: redis:5.0.14
+    ports:
+      - "127.0.0.1:16379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  rabbitmq:
+    image: rabbitmq:3.7.15-management
+    environment:
+      RABBITMQ_DEFAULT_USER: ordersys_test
+      RABBITMQ_DEFAULT_PASS: ${ORDERSYS_TEST_RABBITMQ_PASSWORD:?set test password}
+      RABBITMQ_DEFAULT_VHOST: ordersys_test
+    ports:
+      - "127.0.0.1:15672:5672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+volumes:
+  rabbitmq-data:
+  mysql-data:
+  redis-data:

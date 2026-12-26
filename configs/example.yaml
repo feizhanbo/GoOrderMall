@@ -1,0 +1,84 @@
+env: local
+http:
+  trusted_proxies: []
+  addr: 127.0.0.1:8080
+log:
+  level: info
+shutdown_timeout: 10s
+
+# Disabled by default; credentials belong in process environment/local ignored files.
+dependency_timeout: 2s
+mysql:
+  enabled: false
+  addr: 127.0.0.1:3308
+  database: ''
+  user: ''
+  max_open: 10
+  max_idle: 5
+  conn_max_lifetime: 5m
+  dial_timeout: 3s
+  read_timeout: 3s
+  write_timeout: 3s
+redis:
+  enabled: false
+  addr: 127.0.0.1:6379
+  db: 0
+  pool_size: 10
+  dial_timeout: 3s
+  read_timeout: 3s
+  write_timeout: 3s
+
+# Relay uses MySQL; enable only after migrations and explicit queue bindings.
+rabbitmq:
+  enabled: false
+  url: ''
+  exchange: ordersys.events
+  owner: '' # Empty generates a unique process identifier.
+  timeout: 3s
+  lease: 30s
+  poll: 1s
+  retry_delay: 5s
+  batch: 1
+  max_attempts: 10
+
+# Persistent task runner; requires MySQL and explicit module registrations.
+tasks:
+  enabled: false
+  concurrency: 1
+  poll: 1s
+  lease: 30s
+  renew_interval: 10s
+  execution_timeout: 30s
+  retry_initial: 1s
+  retry_max: 60s
+
+# No business routes activated here. Set ORDERSYS_RISK_HASH_KEY securely before auth composition.
+risk:
+  hash_key: ""
+
+# Explicitly enable only after migration and secure key configuration.
+auth:
+  enabled: false
+  signing_key: ""
+  timeout: 5s
+
+admin:
+  enabled: false
+  signing_key: ""
+  timeout: 5s
+audit:
+  consumer_enabled: false
+  queue: ordersys.audit.operation.v1
+
+inventory:
+  enabled: false
+
+cart:
+  enabled: false
+order:
+  enabled: false
+
+payment:
+  mock_enabled: false
+  callback_url: "http://127.0.0.1:8080"
+  callback_key: ""

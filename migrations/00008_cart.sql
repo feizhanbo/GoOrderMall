@@ -1,0 +1,47 @@
+-- +goose NO TRANSACTION
+-- +goose Up
+CREATE TABLE cart_main (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user_id BIGINT UNSIGNED NOT NULL,
+  status VARCHAR(32) NOT NULL DEFAULT 'ACTIVE',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_cart_user (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE cart_item (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  cart_id BIGINT UNSIGNED NOT NULL,
+  sku_id BIGINT UNSIGNED NOT NULL,
+  quantity INT UNSIGNED NOT NULL,
+  selected TINYINT NOT NULL DEFAULT 1,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_cart_sku (cart_id, sku_id),
+  KEY idx_cart_selected (cart_id, selected),
+  CONSTRAINT fk_cart_item_cart FOREIGN KEY (cart_id) REFERENCES cart_main(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- +goose StatementBegin
+CREATE TRIGGER trg_cart_item_bi BEFORE INSERT ON cart_item FOR EACH ROW
+BEGIN
+  IF NEW.quantity NOT BETWEEN 1 AND 999 THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'invalid cart quantity';
+  END IF;
+END;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE TRIGGER trg_cart_item_bu BEFORE UPDATE ON cart_item FOR EACH ROW
+BEGIN
+  IF NEW.quantity NOT BETWEEN 1 AND 999 THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'invalid cart quantity';
+  END IF;
+END;
+-- +goose StatementEnd
+
+-- +goose Down
+DROP TABLE cart_item;
+DROP TABLE cart_main;

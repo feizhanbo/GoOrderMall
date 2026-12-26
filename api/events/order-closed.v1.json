@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "unevaluatedProperties": false,
+  "allOf": [
+    {
+      "$ref": "envelope.json"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "event_type": {
+          "const": "OrderClosed"
+        },
+        "event_version": {
+          "const": 1
+        },
+        "producer": {
+          "const": "order"
+        },
+        "aggregate_type": {
+          "const": "Order"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "order_no": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "\\S"
+            },
+            "user_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "\\S"
+            },
+            "currency": {
+              "const": "CNY"
+            },
+            "close_reason": {
+              "type": "string",
+              "enum": [
+                "USER_CANCEL",
+                "TIMEOUT"
+              ]
+            },
+            "closed_at": {
+              "$ref": "../schemas/common.json#/$defs/Timestamp"
+            },
+            "reservation_no": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "\\S"
+            }
+          },
+          "required": [
+            "order_no",
+            "user_id",
+            "currency",
+            "close_reason",
+            "closed_at",
+            "reservation_no"
+          ],
+          "additionalProperties": false
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "unevaluatedProperties": false,
+  "allOf": [
+    {
+      "$ref": "envelope.json"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "event_type": {
+          "const": "AdminOperationRecorded"
+        },
+        "event_version": {
+          "const": 1
+        },
+        "producer": {
+          "type": "string",
+          "enum": [
+            "admin",
+            "product",
+            "inventory",
+            "payment"
+          ]
+        },
+        "payload": {
+          "$ref": "../schemas/bas.json#/$defs/AuditPayload"
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "producer": {
+            "const": "admin"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "properties": {
+              "module": {
+                "const": "admin"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "producer": {
+            "const": "product"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "properties": {
+              "module": {
+                "const": "product"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "producer": {
+            "const": "inventory"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "properties": {
+              "module": {
+                "const": "inventory"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "producer": {
+            "const": "payment"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "properties": {
+              "module": {
+                "const": "payment"
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

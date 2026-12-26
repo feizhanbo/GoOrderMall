@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "unevaluatedProperties": false,
+  "allOf": [
+    {
+      "$ref": "envelope.json"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "event_type": {
+          "const": "PaymentSucceeded"
+        },
+        "event_version": {
+          "const": 1
+        },
+        "producer": {
+          "const": "payment"
+        },
+        "aggregate_type": {
+          "const": "Payment"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "order_no": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "\\S"
+            },
+            "payment_no": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "\\S"
+            },
+            "channel_trade_no": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "\\S"
+            },
+            "currency": {
+              "const": "CNY"
+            },
+            "amount": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 18446744073709551615
+            },
+            "paid_at": {
+              "$ref": "../schemas/common.json#/$defs/Timestamp"
+            }
+          },
+          "required": [
+            "order_no",
+            "payment_no",
+            "channel_trade_no",
+            "currency",
+            "amount",
+            "paid_at"
+          ],
+          "additionalProperties": false
+        }
+      }
+    }
+  ]
+}

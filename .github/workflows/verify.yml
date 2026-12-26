@@ -1,0 +1,66 @@
+name: Verify
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  verify:
+    runs-on: ubuntu-22.04
+    services:
+      mysql:
+        image: mysql:8.0.12
+        env:
+          MYSQL_ROOT_PASSWORD: ci-isolated-password
+          MYSQL_ROOT_HOST: '%'
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval=5s --health-timeout=3s --health-retries=30
+      redis:
+        image: redis:5.0.14
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s --health-timeout=3s --health-retries=10
+      rabbitmq:
+        image: rabbitmq:3.7.15-management
+        env:
+          RABBITMQ_DEFAULT_USER: ordersys_test
+          RABBITMQ_DEFAULT_PASS: ci-rabbitmq-password
+          RABBITMQ_DEFAULT_VHOST: ordersys_test
+        ports: ['5672:5672']
+        options: >-
+          --health-cmd="rabbitmq-diagnostics -q ping"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    env:
+      ORDERSYS_RABBITMQ_URL: amqp://ordersys_test:ci-rabbitmq-password@127.0.0.1:5672/ordersys_test
+      ORDERSYS_MYSQL_ADDR: 127.0.0.1:3306
+      ORDERSYS_MYSQL_USER: root
+      ORDERSYS_MYSQL_PASSWORD: ci-isolated-password
+      ORDERSYS_REDIS_ADDR: 127.0.0.1:6379
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.20.4'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+      - run: pip install -r scripts/requirements-contracts.txt
+      - run: test -z "$(gofmt -l $(find cmd internal test -name '*.go'))"
+      - run: go mod verify
+      - run: go test ./...
+      - run: go vet ./...
+      - run: go build ./cmd/...
+      - run: go test -race ./...
+      - run: go test -run TestWireFixtures -v ./internal/shared/event > wire.txt
+      - run: python scripts/check_contracts.py wire.txt
+      - run: go test -tags integration -count=1 -v ./test/integration
+        env:
+          ORDERSYS_USER_FIXTURES: user-wire.json
+          ORDERSYS_ADDRESS_FIXTURES: address-wire.json
+          ORDERSYS_ADMIN_FIXTURES: admin-wire.json
+          ORDERSYS_PRODUCT_FIXTURES: product-wire.json
+          ORDERSYS_CART_FIXTURES: cart-wire.json
+      - run: python scripts/check_user_contracts.py user-wire.json address-wire.json
+
+      - run: python scripts/check_admin_contracts.py admin-wire.json
+      - run: python scripts/check_product_contracts.py product-wire.json
+      - run: python scripts/check_cart_contracts.py cart-wire.json

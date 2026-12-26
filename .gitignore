@@ -1,0 +1,11 @@
+/.cache/
+/.tools/
+/bin/
+/coverage/
+__pycache__/
+*.test
+*.log
+/.env
+/.env.*
+!/.env.example
+/configs/*.local.yaml

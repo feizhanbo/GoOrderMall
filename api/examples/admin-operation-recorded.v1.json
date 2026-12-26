@@ -1,0 +1,26 @@
+{
+  "event_id": "12345678-1234-1234-1234-123456789abc",
+  "trace_id": "fixture-trace",
+  "occurred_at": "2026-11-13T00:00:00.000Z",
+  "event_type": "AdminOperationRecorded",
+  "event_version": 1,
+  "producer": "product",
+  "aggregate_type": "SKU",
+  "aggregate_id": "1",
+  "payload": {
+    "operator_type": "ADMIN",
+    "operator_id": "1",
+    "module": "product",
+    "action": "sku.update",
+    "target_type": "SKU",
+    "target_id": "1",
+    "reason": "调整价格",
+    "request_id": "fixture-request",
+    "before_data": {
+      "sale_price": 100
+    },
+    "after_data": {
+      "sale_price": 200
+    }
+  }
+}

@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "unevaluatedProperties": false,
+  "allOf": [
+    {
+      "$ref": "envelope.json"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "event_type": {
+          "const": "RefundSucceeded"
+        },
+        "event_version": {
+          "const": 1
+        },
+        "producer": {
+          "const": "payment"
+        },
+        "aggregate_type": {
+          "const": "Refund"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "order_no": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "\\S"
+            },
+            "payment_no": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "\\S"
+            },
+            "channel_trade_no": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "\\S"
+            },
+            "currency": {
+              "const": "CNY"
+            },
+            "refund_no": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "\\S"
+            },
+            "refund_kind": {
+              "type": "string",
+              "enum": [
+                "USER",
+                "SYSTEM"
+              ]
+            },
+            "refund_amount": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 18446744073709551615
+            },
+            "succeeded_at": {
+              "$ref": "../schemas/common.json#/$defs/Timestamp"
+            }
+          },
+          "required": [
+            "order_no",
+            "payment_no",
+            "channel_trade_no",
+            "currency",
+            "refund_no",
+            "refund_kind",
+            "refund_amount",
+            "succeeded_at"
+          ],
+          "additionalProperties": false
+        }
+      }
+    }
+  ]
+}

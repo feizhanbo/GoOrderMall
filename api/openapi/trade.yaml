@@ -1,0 +1,3696 @@
+openapi: 3.1.0
+info:
+  title: OrderSys S2 普通交易契约
+  version: 1.0.0
+  description: S2 普通交易契约，仅标注 x-implemented-task 的操作已实现。
+paths:
+  /api/v1/cart/checkout-preview:
+    post:
+      x-implemented-task: TRD-003
+      operationId: previewCheckout
+      summary: 直接购买或购物车报价，不锁库存
+      security:
+      - UserBearer: []
+      parameters: []
+      responses:
+        '200':
+          description: 成功或幂等重放
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Quote'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409InventoryInsufficient'
+        '422':
+          $ref: '#/components/responses/Error422AmountOverflow'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '504':
+          $ref: '#/components/responses/Error504'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Preview'
+  /api/v1/orders:
+    post:
+      x-implemented-task: TRD-003
+      operationId: createOrder
+      summary: createOrder
+      security:
+      - UserBearer: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 成功或幂等重放
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Summary'
+        '201':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Summary'
+        '202':
+          description: 已受理，按返回业务号查询
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Summary'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409InventoryInsufficient'
+        '422':
+          $ref: '#/components/responses/Error422AmountOverflow'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '504':
+          $ref: '#/components/responses/Error504'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Submit'
+    get:
+      x-implemented-task: TRD-003
+      operationId: listOrders
+      summary: listOrders
+      security:
+      - UserBearer: []
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          default: 1
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - CREATING
+          - CREATE_FAILED
+          - PENDING_PAYMENT
+          - CLOSING
+          - PAID
+          - CLOSED
+          - REFUNDING
+          - PARTIALLY_REFUNDED
+          - REFUNDED
+      - name: order_type
+        in: query
+        required: false
+        schema:
+          const: NORMAL
+      - name: created_from
+        in: query
+        required: false
+        schema:
+          $ref: ../schemas/common.json#/$defs/Timestamp
+      - name: created_to
+        in: query
+        required: false
+        schema:
+          $ref: ../schemas/common.json#/$defs/Timestamp
+      responses:
+        '200':
+          description: 成功或幂等重放
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/SummaryPage'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/ReadConflict'
+        '422':
+          $ref: '#/components/responses/Error422InvalidTrade'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '504':
+          $ref: '#/components/responses/Error504'
+  /api/v1/orders/{order_no}:
+    get:
+      x-implemented-task: TRD-003
+      operationId: getOrder
+      summary: getOrder
+      security:
+      - UserBearer: []
+      parameters:
+      - name: order_no
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+      responses:
+        '200':
+          description: 成功或幂等重放
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Order'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/ReadConflict'
+        '422':
+          $ref: '#/components/responses/Error422InvalidTrade'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '504':
+          $ref: '#/components/responses/Error504'
+  /api/v1/orders/{order_no}/status:
+    get:
+      x-implemented-task: TRD-003
+      operationId: getOrderState
+      summary: getOrderState
+      security:
+      - UserBearer: []
+      parameters:
+      - name: order_no
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+      responses:
+        '200':
+          description: 成功或幂等重放
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/State'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/ReadConflict'
+        '422':
+          $ref: '#/components/responses/Error422InvalidTrade'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '504':
+          $ref: '#/components/responses/Error504'
+  /api/v1/orders/{order_no}/cancel:
+    post:
+      operationId: cancelOrder
+      summary: cancelOrder
+      security:
+      - UserBearer: []
+      parameters:
+      - name: order_no
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 成功或幂等重放
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/State'
+        '202':
+          description: 已受理，按返回业务号查询
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/State'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409OrderStatusConflict'
+        '422':
+          $ref: '#/components/responses/Error422InvalidTrade'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '504':
+          $ref: '#/components/responses/Error504'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Cancel'
+  /api/v1/orders/{order_no}/payments:
+    post:
+      x-implemented-task: TRD-004
+      operationId: createPayment
+      summary: createPayment
+      security:
+      - UserBearer: []
+      parameters:
+      - name: order_no
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 成功或幂等重放
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Payment'
+        '201':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Payment'
+        '202':
+          description: 已受理，按返回业务号查询
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Payment'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409OrderStatusConflict'
+        '422':
+          $ref: '#/components/responses/Error422InvalidTrade'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '504':
+          $ref: '#/components/responses/Error504'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Pay'
+    get:
+      x-implemented-task: TRD-004
+      operationId: listPayments
+      summary: listPayments
+      security:
+      - UserBearer: []
+      parameters:
+      - name: order_no
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          default: 1
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      responses:
+        '200':
+          description: 成功或幂等重放
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/PaymentPage'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/ReadConflict'
+        '422':
+          $ref: '#/components/responses/Error422InvalidTrade'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '504':
+          $ref: '#/components/responses/Error504'
+  /api/v1/orders/{order_no}/refunds:
+    post:
+      operationId: applyRefund
+      summary: applyRefund
+      security:
+      - UserBearer: []
+      parameters:
+      - name: order_no
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 成功或幂等重放
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Refund'
+        '202':
+          description: 已受理，按返回业务号查询
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Refund'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409RefundExpired'
+        '422':
+          $ref: '#/components/responses/Error422RefundAmountExceeded'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '504':
+          $ref: '#/components/responses/Error504'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Apply'
+    get:
+      operationId: listRefunds
+      summary: listRefunds
+      security:
+      - UserBearer: []
+      parameters:
+      - name: order_no
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          default: 1
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      responses:
+        '200':
+          description: 成功或幂等重放
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/RefundPage'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/ReadConflict'
+        '422':
+          $ref: '#/components/responses/Error422InvalidTrade'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '504':
+          $ref: '#/components/responses/Error504'
+  /api/v1/payments/{payment_no}:
+    get:
+      x-implemented-task: TRD-004
+      operationId: getPayment
+      summary: getPayment
+      security:
+      - UserBearer: []
+      parameters:
+      - name: payment_no
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+      responses:
+        '200':
+          description: 成功或幂等重放
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Payment'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/ReadConflict'
+        '422':
+          $ref: '#/components/responses/Error422InvalidTrade'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '504':
+          $ref: '#/components/responses/Error504'
+  /callbacks/v1/payments/{channel}:
+    post:
+      x-implemented-task: TRD-005
+      operationId: notifyPayment
+      summary: notifyPayment
+      security:
+      - MockSignature: []
+      parameters:
+      - name: channel
+        in: path
+        required: true
+        schema:
+          const: MOCK
+      - name: X-Mock-Timestamp
+        in: header
+        required: true
+        schema:
+          $ref: ../schemas/common.json#/$defs/Timestamp
+      responses:
+        '200':
+          description: 成功或幂等重放
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401InvalidSignature'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409PaymentAmountMismatch'
+        '422':
+          $ref: '#/components/responses/Error422InvalidTrade'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '504':
+          $ref: '#/components/responses/Error504'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentNotice'
+      description: X-Mock-Signature = lowercase hex HMAC-SHA256(timestamp + LF + path + LF + rawBody)，使用渠道测试密钥。仅已提交或已处理的相同事实返回成功。
+  /admin/api/v1/mock/payments/{payment_no}/trigger:
+    post:
+      x-implemented-task: TRD-004
+      operationId: triggerPayment
+      summary: 仅显式启用的 local/test 环境
+      security:
+      - AdminBearer: []
+      parameters:
+      - name: payment_no
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 成功或幂等重放
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/ControlResult'
+        '202':
+          description: 已受理，按返回业务号查询
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/ControlResult'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409OrderStatusConflict'
+        '422':
+          $ref: '#/components/responses/Error422InvalidTrade'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '504':
+          $ref: '#/components/responses/Error504'
+      x-permission: SUPER_ADMIN
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentScenario'
+  /api/v1/refunds/{refund_no}:
+    get:
+      operationId: getRefund
+      summary: getRefund
+      security:
+      - UserBearer: []
+      parameters:
+      - name: refund_no
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+      responses:
+        '200':
+          description: 成功或幂等重放
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Refund'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/ReadConflict'
+        '422':
+          $ref: '#/components/responses/Error422InvalidTrade'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '504':
+          $ref: '#/components/responses/Error504'
+  /callbacks/v1/refunds/{channel}:
+    post:
+      operationId: notifyRefund
+      summary: notifyRefund
+      security:
+      - MockSignature: []
+      parameters:
+      - name: channel
+        in: path
+        required: true
+        schema:
+          const: MOCK
+      - name: X-Mock-Timestamp
+        in: header
+        required: true
+        schema:
+          $ref: ../schemas/common.json#/$defs/Timestamp
+      responses:
+        '200':
+          description: 成功或幂等重放
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401InvalidSignature'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409PaymentAmountMismatch'
+        '422':
+          $ref: '#/components/responses/Error422InvalidTrade'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '504':
+          $ref: '#/components/responses/Error504'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefundNotice'
+      description: X-Mock-Signature = lowercase hex HMAC-SHA256(timestamp + LF + path + LF + rawBody)，使用渠道测试密钥。仅已提交或已处理的相同事实返回成功。
+  /admin/api/v1/mock/refunds/{refund_no}/trigger:
+    post:
+      operationId: triggerRefund
+      summary: 仅显式启用的 local/test 环境
+      security:
+      - AdminBearer: []
+      parameters:
+      - name: refund_no
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 成功或幂等重放
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/ControlResult'
+        '202':
+          description: 已受理，按返回业务号查询
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/ControlResult'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409OrderStatusConflict'
+        '422':
+          $ref: '#/components/responses/Error422InvalidTrade'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '504':
+          $ref: '#/components/responses/Error504'
+      x-permission: SUPER_ADMIN
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Scenario'
+  /admin/api/v1/inventory/stocks:
+    get:
+      operationId: listStock
+      summary: listStock
+      security:
+      - AdminBearer: []
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          default: 1
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      - name: sku_id
+        in: query
+        required: false
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+      - name: warehouse_code
+        in: query
+        required: false
+        schema:
+          const: DEFAULT
+      responses:
+        '200':
+          description: 成功或幂等重放
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/StockPage'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/ReadConflict'
+        '422':
+          $ref: '#/components/responses/Error422InvalidTrade'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          description: SYSTEM_BUSY
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Failure
+                - properties:
+                    code:
+                      const: SYSTEM_BUSY
+        '504':
+          $ref: '#/components/responses/Error504'
+      x-permission: inventory.read
+      x-implemented-task: TRD-002
+      description: inventory.enabled 与 admin.enabled 同时开启。默认关闭。
+  /admin/api/v1/inventory/reservations:
+    get:
+      operationId: listReservations
+      summary: listReservations
+      security:
+      - AdminBearer: []
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          default: 1
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      - name: order_no
+        in: query
+        required: false
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+      responses:
+        '200':
+          description: 成功或幂等重放
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/ReservationPage'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/ReadConflict'
+        '422':
+          $ref: '#/components/responses/Error422InvalidTrade'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          description: SYSTEM_BUSY
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Failure
+                - properties:
+                    code:
+                      const: SYSTEM_BUSY
+        '504':
+          $ref: '#/components/responses/Error504'
+      x-permission: inventory.read
+      x-implemented-task: TRD-002
+      description: inventory.enabled 与 admin.enabled 同时开启。默认关闭。
+  /admin/api/v1/inventory/adjustments:
+    post:
+      operationId: adjustStock
+      summary: adjustStock
+      security:
+      - AdminBearer: []
+      parameters: []
+      responses:
+        '200':
+          description: 成功或幂等重放
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Adjustment'
+        '201':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Adjustment'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409InventoryInsufficientadjustStock'
+        '422':
+          description: INVENTORY_OVERFLOW
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Failure
+                - properties:
+                    code:
+                      const: INVENTORY_OVERFLOW
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          description: SYSTEM_BUSY
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Failure
+                - properties:
+                    code:
+                      const: SYSTEM_BUSY
+        '504':
+          $ref: '#/components/responses/Error504'
+      x-permission: inventory.adjust
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Adjustment'
+      x-implemented-task: TRD-002
+      description: inventory.enabled 与 admin.enabled 同时开启。默认关闭。
+  /admin/api/v1/orders:
+    get:
+      operationId: adminListOrders
+      summary: adminListOrders
+      security:
+      - AdminBearer: []
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          default: 1
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - CREATING
+          - CREATE_FAILED
+          - PENDING_PAYMENT
+          - CLOSING
+          - PAID
+          - CLOSED
+          - REFUNDING
+          - PARTIALLY_REFUNDED
+          - REFUNDED
+      - name: order_type
+        in: query
+        required: false
+        schema:
+          const: NORMAL
+      - name: created_from
+        in: query
+        required: false
+        schema:
+          $ref: ../schemas/common.json#/$defs/Timestamp
+      - name: created_to
+        in: query
+        required: false
+        schema:
+          $ref: ../schemas/common.json#/$defs/Timestamp
+      responses:
+        '200':
+          description: 成功或幂等重放
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/SummaryPage'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/ReadConflict'
+        '422':
+          $ref: '#/components/responses/Error422InvalidTrade'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '504':
+          $ref: '#/components/responses/Error504'
+      x-permission: SUPER_ADMIN
+  /admin/api/v1/orders/{order_no}:
+    get:
+      operationId: adminOrder
+      summary: adminOrder
+      security:
+      - AdminBearer: []
+      parameters:
+      - name: order_no
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+      responses:
+        '200':
+          description: 成功或幂等重放
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Order'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/ReadConflict'
+        '422':
+          $ref: '#/components/responses/Error422InvalidTrade'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '504':
+          $ref: '#/components/responses/Error504'
+      x-permission: SUPER_ADMIN
+  /admin/api/v1/orders/{order_no}/exceptions:
+    get:
+      operationId: adminExceptions
+      summary: adminExceptions
+      security:
+      - AdminBearer: []
+      parameters:
+      - name: order_no
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          default: 1
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      responses:
+        '200':
+          description: 成功或幂等重放
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/ExceptionPage'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/ReadConflict'
+        '422':
+          $ref: '#/components/responses/Error422InvalidTrade'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '504':
+          $ref: '#/components/responses/Error504'
+      x-permission: SUPER_ADMIN
+  /admin/api/v1/refunds:
+    get:
+      operationId: adminRefunds
+      summary: adminRefunds
+      security:
+      - AdminBearer: []
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          default: 1
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - PENDING_REVIEW
+          - REJECTED
+          - PENDING
+          - PROCESSING
+          - UNKNOWN
+          - SUCCEEDED
+          - FAILED
+      - name: order_no
+        in: query
+        required: false
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+      - name: refund_no
+        in: query
+        required: false
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+      responses:
+        '200':
+          description: 成功或幂等重放
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/ReviewPage'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/ReadConflict'
+        '422':
+          $ref: '#/components/responses/Error422InvalidTrade'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '504':
+          $ref: '#/components/responses/Error504'
+      x-permission: SUPER_ADMIN
+  /admin/api/v1/refunds/{refund_no}/approve:
+    post:
+      operationId: approveRefund
+      summary: approveRefund
+      security:
+      - AdminBearer: []
+      parameters:
+      - name: refund_no
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 成功或幂等重放
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Review'
+        '202':
+          description: 已受理，按返回业务号查询
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Review'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409OrderStatusConflict'
+        '422':
+          $ref: '#/components/responses/Error422InvalidTrade'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '504':
+          $ref: '#/components/responses/Error504'
+      x-permission: SUPER_ADMIN
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reason'
+  /admin/api/v1/refunds/{refund_no}/reject:
+    post:
+      operationId: rejectRefund
+      summary: rejectRefund
+      security:
+      - AdminBearer: []
+      parameters:
+      - name: refund_no
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 成功或幂等重放
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Review'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409OrderStatusConflict'
+        '422':
+          $ref: '#/components/responses/Error422InvalidTrade'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '504':
+          $ref: '#/components/responses/Error504'
+      x-permission: SUPER_ADMIN
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reject'
+  /admin/api/v1/refunds/{refund_no}/query:
+    post:
+      operationId: queryRefund
+      summary: queryRefund
+      security:
+      - AdminBearer: []
+      parameters:
+      - name: refund_no
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 成功或幂等重放
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Review'
+        '202':
+          description: 已受理，按返回业务号查询
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Review'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409OrderStatusConflict'
+        '422':
+          $ref: '#/components/responses/Error422InvalidTrade'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '504':
+          $ref: '#/components/responses/Error504'
+      x-permission: SUPER_ADMIN
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reason'
+  /admin/api/v1/refunds/{refund_no}/retry:
+    post:
+      operationId: retryRefund
+      summary: retryRefund
+      security:
+      - AdminBearer: []
+      parameters:
+      - name: refund_no
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 成功或幂等重放
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Review'
+        '202':
+          description: 已受理，按返回业务号查询
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: '#/components/schemas/Review'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409OrderStatusConflict'
+        '422':
+          $ref: '#/components/responses/Error422InvalidTrade'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '504':
+          $ref: '#/components/responses/Error504'
+      x-permission: SUPER_ADMIN
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reason'
+components:
+  securitySchemes:
+    UserBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: USER realm; MySQL session/status validation required.
+    AdminBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: ADMIN realm; MySQL session/status validation required.
+    MockSignature:
+      type: apiKey
+      name: X-Mock-Signature
+      in: header
+      description: MOCK HMAC-SHA256，按 API 契约 TRD-001 章验签。
+  schemas:
+    Preview:
+      oneOf:
+      - type: object
+        properties:
+          address_id:
+            type: string
+            minLength: 1
+            maxLength: 64
+            pattern: \S
+          points_to_use:
+            const: 0
+          items:
+            type: array
+            items:
+              type: object
+              properties:
+                sku_id:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+                  pattern: \S
+                quantity:
+                  type: integer
+                  minimum: 1
+                  maximum: 999
+              required:
+              - sku_id
+              - quantity
+              additionalProperties: false
+            minItems: 1
+            maxItems: 200
+            uniqueItems: true
+        required:
+        - address_id
+        - items
+        additionalProperties: false
+      - type: object
+        properties:
+          address_id:
+            type: string
+            minLength: 1
+            maxLength: 64
+            pattern: \S
+          points_to_use:
+            const: 0
+          cart_item_ids:
+            type: array
+            items:
+              type: string
+              minLength: 1
+              maxLength: 64
+              pattern: \S
+            minItems: 1
+            maxItems: 200
+            uniqueItems: true
+        required:
+        - address_id
+        - cart_item_ids
+        additionalProperties: false
+      description: 按 SKU 或按购物车明细提交，两种来源互斥。应用层按 ID 校验唯一，即使数量不同也禁止相同 SKU。
+    Submit:
+      oneOf:
+      - type: object
+        properties:
+          address_id:
+            type: string
+            minLength: 1
+            maxLength: 64
+            pattern: \S
+          points_to_use:
+            const: 0
+          order_type:
+            const: NORMAL
+          quote_id:
+            type: string
+            minLength: 1
+            maxLength: 64
+            pattern: \S
+          remark:
+            type: string
+            minLength: 1
+            maxLength: 500
+            pattern: \S
+          items:
+            type: array
+            items:
+              type: object
+              properties:
+                sku_id:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+                  pattern: \S
+                quantity:
+                  type: integer
+                  minimum: 1
+                  maximum: 999
+              required:
+              - sku_id
+              - quantity
+              additionalProperties: false
+            minItems: 1
+            maxItems: 200
+            uniqueItems: true
+        required:
+        - address_id
+        - order_type
+        - quote_id
+        - items
+        additionalProperties: false
+      - type: object
+        properties:
+          address_id:
+            type: string
+            minLength: 1
+            maxLength: 64
+            pattern: \S
+          points_to_use:
+            const: 0
+          order_type:
+            const: NORMAL
+          quote_id:
+            type: string
+            minLength: 1
+            maxLength: 64
+            pattern: \S
+          remark:
+            type: string
+            minLength: 1
+            maxLength: 500
+            pattern: \S
+          cart_item_ids:
+            type: array
+            items:
+              type: string
+              minLength: 1
+              maxLength: 64
+              pattern: \S
+            minItems: 1
+            maxItems: 200
+            uniqueItems: true
+        required:
+        - address_id
+        - order_type
+        - quote_id
+        - cart_item_ids
+        additionalProperties: false
+      description: 按 SKU 或按购物车明细提交，两种来源互斥。应用层按 ID 校验唯一，即使数量不同也禁止相同 SKU。
+    Line:
+      type: object
+      properties:
+        sku_id:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 999
+        unit_price:
+          type: integer
+          minimum: 1
+          maximum: 18446744073709551615
+        goods_amount:
+          type: integer
+          minimum: 1
+          maximum: 18446744073709551615
+      required:
+      - sku_id
+      - quantity
+      - unit_price
+      - goods_amount
+      additionalProperties: false
+    Quote:
+      type: object
+      properties:
+        quote_id:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+        expires_at:
+          $ref: ../schemas/common.json#/$defs/Timestamp
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Line'
+          minItems: 1
+          maxItems: 200
+          uniqueItems: true
+        goods_amount:
+          type: integer
+          minimum: 1
+          maximum: 18446744073709551615
+        discount_amount:
+          const: 0
+        points_deduct_amount:
+          const: 0
+        freight_amount:
+          const: 0
+        payable_amount:
+          type: integer
+          minimum: 1
+          maximum: 18446744073709551615
+        currency:
+          const: CNY
+      required:
+      - quote_id
+      - expires_at
+      - items
+      - goods_amount
+      - discount_amount
+      - points_deduct_amount
+      - freight_amount
+      - payable_amount
+      - currency
+      additionalProperties: false
+    State:
+      type: object
+      properties:
+        order_no:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+        status:
+          type: string
+          enum:
+          - CREATING
+          - CREATE_FAILED
+          - PENDING_PAYMENT
+          - CLOSING
+          - PAID
+          - CLOSED
+          - REFUNDING
+          - PARTIALLY_REFUNDED
+          - REFUNDED
+        created_at:
+          $ref: ../schemas/common.json#/$defs/Timestamp
+        payment_deadline:
+          $ref: ../schemas/common.json#/$defs/Timestamp
+        paid_at:
+          $ref: ../schemas/common.json#/$defs/Timestamp
+        closed_at:
+          $ref: ../schemas/common.json#/$defs/Timestamp
+        refund_status:
+          type: string
+          enum:
+          - PENDING_REVIEW
+          - REJECTED
+          - PENDING
+          - PROCESSING
+          - UNKNOWN
+          - SUCCEEDED
+          - FAILED
+          description: 普通申请或未履约异常的当前进度。额外重复扣款独立追踪。
+        create_failure_code:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+        refund_deadline:
+          $ref: ../schemas/common.json#/$defs/Timestamp
+      required:
+      - order_no
+      - status
+      - created_at
+      additionalProperties: false
+      allOf:
+      - if:
+          properties:
+            status:
+              const: PENDING_PAYMENT
+        then:
+          required:
+          - payment_deadline
+      - if:
+          properties:
+            status:
+              const: CREATE_FAILED
+        then:
+          required:
+          - create_failure_code
+      - if:
+          properties:
+            status:
+              const: CLOSED
+        then:
+          required:
+          - closed_at
+    Summary:
+      type: object
+      properties:
+        order_no:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+        status:
+          type: string
+          enum:
+          - CREATING
+          - CREATE_FAILED
+          - PENDING_PAYMENT
+          - CLOSING
+          - PAID
+          - CLOSED
+          - REFUNDING
+          - PARTIALLY_REFUNDED
+          - REFUNDED
+        created_at:
+          $ref: ../schemas/common.json#/$defs/Timestamp
+        payment_deadline:
+          $ref: ../schemas/common.json#/$defs/Timestamp
+        paid_at:
+          $ref: ../schemas/common.json#/$defs/Timestamp
+        closed_at:
+          $ref: ../schemas/common.json#/$defs/Timestamp
+        refund_status:
+          type: string
+          enum:
+          - PENDING_REVIEW
+          - REJECTED
+          - PENDING
+          - PROCESSING
+          - UNKNOWN
+          - SUCCEEDED
+          - FAILED
+          description: 普通申请或未履约异常的当前进度。额外重复扣款独立追踪。
+        create_failure_code:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+        refund_deadline:
+          $ref: ../schemas/common.json#/$defs/Timestamp
+        goods_amount:
+          type: integer
+          minimum: 1
+          maximum: 18446744073709551615
+        discount_amount:
+          const: 0
+        points_deduct_amount:
+          const: 0
+        freight_amount:
+          const: 0
+        payable_amount:
+          type: integer
+          minimum: 1
+          maximum: 18446744073709551615
+        currency:
+          const: CNY
+        order_type:
+          const: NORMAL
+        paid_amount:
+          type: integer
+          minimum: 0
+          maximum: 18446744073709551615
+        refunded_amount:
+          type: integer
+          minimum: 0
+          maximum: 18446744073709551615
+        refunding_amount:
+          type: integer
+          minimum: 0
+          maximum: 18446744073709551615
+      required:
+      - order_no
+      - status
+      - created_at
+      - goods_amount
+      - discount_amount
+      - points_deduct_amount
+      - freight_amount
+      - payable_amount
+      - currency
+      - order_type
+      - paid_amount
+      - refunded_amount
+      - refunding_amount
+      additionalProperties: false
+      allOf:
+      - if:
+          properties:
+            status:
+              const: PENDING_PAYMENT
+        then:
+          required:
+          - payment_deadline
+      - if:
+          properties:
+            status:
+              const: CREATE_FAILED
+        then:
+          required:
+          - create_failure_code
+      - if:
+          properties:
+            status:
+              const: CLOSED
+        then:
+          required:
+          - closed_at
+    Order:
+      type: object
+      properties:
+        order_no:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+        status:
+          type: string
+          enum:
+          - CREATING
+          - CREATE_FAILED
+          - PENDING_PAYMENT
+          - CLOSING
+          - PAID
+          - CLOSED
+          - REFUNDING
+          - PARTIALLY_REFUNDED
+          - REFUNDED
+        created_at:
+          $ref: ../schemas/common.json#/$defs/Timestamp
+        payment_deadline:
+          $ref: ../schemas/common.json#/$defs/Timestamp
+        paid_at:
+          $ref: ../schemas/common.json#/$defs/Timestamp
+        closed_at:
+          $ref: ../schemas/common.json#/$defs/Timestamp
+        refund_status:
+          type: string
+          enum:
+          - PENDING_REVIEW
+          - REJECTED
+          - PENDING
+          - PROCESSING
+          - UNKNOWN
+          - SUCCEEDED
+          - FAILED
+          description: 普通申请或未履约异常的当前进度。额外重复扣款独立追踪。
+        create_failure_code:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+        refund_deadline:
+          $ref: ../schemas/common.json#/$defs/Timestamp
+        goods_amount:
+          type: integer
+          minimum: 1
+          maximum: 18446744073709551615
+        discount_amount:
+          const: 0
+        points_deduct_amount:
+          const: 0
+        freight_amount:
+          const: 0
+        payable_amount:
+          type: integer
+          minimum: 1
+          maximum: 18446744073709551615
+        currency:
+          const: CNY
+        order_type:
+          const: NORMAL
+        paid_amount:
+          type: integer
+          minimum: 0
+          maximum: 18446744073709551615
+        refunded_amount:
+          type: integer
+          minimum: 0
+          maximum: 18446744073709551615
+        refunding_amount:
+          type: integer
+          minimum: 0
+          maximum: 18446744073709551615
+        remark:
+          type: string
+          minLength: 1
+          maxLength: 500
+          pattern: \S
+        address_snapshot:
+          type: object
+          properties:
+            address_id:
+              type: string
+              minLength: 1
+              maxLength: 64
+              pattern: \S
+            recipient:
+              type: string
+              minLength: 1
+              maxLength: 128
+              pattern: \S
+            phone:
+              type: string
+              minLength: 1
+              maxLength: 32
+              pattern: \S
+            address:
+              type: string
+              minLength: 1
+              maxLength: 1000
+              pattern: \S
+          required:
+          - address_id
+          - recipient
+          - phone
+          - address
+          additionalProperties: false
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              sku_id:
+                type: string
+                minLength: 1
+                maxLength: 64
+                pattern: \S
+              quantity:
+                type: integer
+                minimum: 1
+                maximum: 999
+              unit_price:
+                type: integer
+                minimum: 1
+                maximum: 18446744073709551615
+              goods_amount:
+                type: integer
+                minimum: 1
+                maximum: 18446744073709551615
+              order_item_id:
+                type: string
+                minLength: 1
+                maxLength: 64
+                pattern: \S
+              product_name:
+                type: string
+                minLength: 1
+                maxLength: 255
+                pattern: \S
+              sku_name:
+                type: string
+                minLength: 1
+                maxLength: 255
+                pattern: \S
+              image:
+                type: string
+                minLength: 1
+                maxLength: 512
+                pattern: \S
+              refunded_qty:
+                type: integer
+                minimum: 0
+                maximum: 999
+              refunding_qty:
+                type: integer
+                minimum: 0
+                maximum: 999
+            required:
+            - sku_id
+            - quantity
+            - unit_price
+            - goods_amount
+            - order_item_id
+            - product_name
+            - sku_name
+            - refunded_qty
+            - refunding_qty
+            additionalProperties: false
+          minItems: 1
+          maxItems: 200
+          uniqueItems: true
+      required:
+      - order_no
+      - status
+      - created_at
+      - goods_amount
+      - discount_amount
+      - points_deduct_amount
+      - freight_amount
+      - payable_amount
+      - currency
+      - order_type
+      - paid_amount
+      - refunded_amount
+      - refunding_amount
+      - address_snapshot
+      - items
+      additionalProperties: false
+      allOf:
+      - if:
+          properties:
+            status:
+              const: PENDING_PAYMENT
+        then:
+          required:
+          - payment_deadline
+      - if:
+          properties:
+            status:
+              const: CREATE_FAILED
+        then:
+          required:
+          - create_failure_code
+      - if:
+          properties:
+            status:
+              const: CLOSED
+        then:
+          required:
+          - closed_at
+    Cancel:
+      type: object
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          pattern: \S
+      required: []
+      additionalProperties: false
+    Pay:
+      type: object
+      properties:
+        channel:
+          const: MOCK
+        payment_method:
+          const: TEST
+      required:
+      - channel
+      - payment_method
+      additionalProperties: false
+      description: S2 仅 MOCK/TEST。已支付或关单后不得创建新的渠道交易。
+    Payment:
+      type: object
+      properties:
+        payment_no:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+        order_no:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+        status:
+          type: string
+          enum:
+          - INIT
+          - PROCESSING
+          - UNKNOWN
+          - CLOSED
+          - FAILED
+          - SUCCEEDED
+        amount:
+          type: integer
+          minimum: 1
+          maximum: 18446744073709551615
+        currency:
+          const: CNY
+        expires_at:
+          $ref: ../schemas/common.json#/$defs/Timestamp
+        payment_payload:
+          type: object
+          properties:
+            type:
+              const: MOCK
+            value:
+              type: string
+              minLength: 1
+              maxLength: 512
+              pattern: \S
+          required:
+          - type
+          - value
+          additionalProperties: false
+      required:
+      - payment_no
+      - order_no
+      - status
+      - amount
+      - currency
+      - expires_at
+      additionalProperties: false
+      description: S2 仅 MOCK/TEST。已支付或关单后不得创建新的渠道交易。
+    Apply:
+      oneOf:
+      - type: object
+        properties:
+          refund_type:
+            const: FULL
+          reason:
+            type: string
+            minLength: 1
+            maxLength: 500
+            pattern: \S
+        required:
+        - refund_type
+        - reason
+        additionalProperties: false
+      - type: object
+        properties:
+          refund_type:
+            const: PARTIAL
+          reason:
+            type: string
+            minLength: 1
+            maxLength: 500
+            pattern: \S
+          items:
+            type: array
+            items:
+              type: object
+              properties:
+                order_item_id:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+                  pattern: \S
+                quantity:
+                  type: integer
+                  minimum: 1
+                  maximum: 999
+              required:
+              - order_item_id
+              - quantity
+              additionalProperties: false
+            minItems: 1
+            maxItems: 200
+            uniqueItems: true
+        required:
+        - refund_type
+        - reason
+        - items
+        additionalProperties: false
+      description: PARTIAL 按 order_item_id 唯一，件数不得超过实际剩余。FULL 由服务端展开，不接受 items。
+    Reject:
+      type: object
+      properties:
+        reject_reason_code:
+          type: string
+          enum:
+          - INSUFFICIENT_EVIDENCE
+          - INVALID_REFUND_REASON
+          - AMOUNT_MISMATCH
+          - DUPLICATE_APPLICATION
+          - OTHER
+        reject_reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          pattern: \S
+        internal_remark:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          pattern: \S
+      required:
+      - reject_reason_code
+      - reject_reason
+      additionalProperties: false
+    Reason:
+      type: object
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          pattern: \S
+      required:
+      - reason
+      additionalProperties: false
+    Refund:
+      type: object
+      properties:
+        order_no:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+        refund_no:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+        payment_no:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+        status:
+          type: string
+          enum:
+          - PENDING_REVIEW
+          - REJECTED
+          - PENDING
+          - PROCESSING
+          - UNKNOWN
+          - SUCCEEDED
+          - FAILED
+        refund_kind:
+          type: string
+          enum:
+          - USER
+          - SYSTEM
+        amount:
+          type: integer
+          minimum: 1
+          maximum: 18446744073709551615
+        currency:
+          const: CNY
+        refund_type:
+          type: string
+          enum:
+          - FULL
+          - PARTIAL
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              order_item_id:
+                type: string
+                minLength: 1
+                maxLength: 64
+                pattern: \S
+              quantity:
+                type: integer
+                minimum: 1
+                maximum: 999
+              amount:
+                type: integer
+                minimum: 1
+                maximum: 18446744073709551615
+            required:
+            - order_item_id
+            - quantity
+            - amount
+            additionalProperties: false
+          minItems: 1
+          maxItems: 200
+          uniqueItems: true
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          pattern: \S
+        created_at:
+          $ref: ../schemas/common.json#/$defs/Timestamp
+        failure_code:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+        reapply_until:
+          $ref: ../schemas/common.json#/$defs/Timestamp
+        reject_reason_code:
+          type: string
+          enum:
+          - INSUFFICIENT_EVIDENCE
+          - INVALID_REFUND_REASON
+          - AMOUNT_MISMATCH
+          - DUPLICATE_APPLICATION
+          - OTHER
+        reject_reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          pattern: \S
+      required:
+      - order_no
+      - refund_no
+      - payment_no
+      - status
+      - refund_kind
+      - amount
+      - currency
+      - created_at
+      additionalProperties: false
+      allOf:
+      - if:
+          properties:
+            status:
+              const: REJECTED
+        then:
+          required:
+          - reject_reason_code
+          - reject_reason
+        else:
+          not:
+            anyOf:
+            - required:
+              - reject_reason_code
+            - required:
+              - reject_reason
+      - if:
+          properties:
+            refund_kind:
+              const: USER
+        then:
+          required:
+          - items
+          - refund_type
+          - reason
+    Review:
+      type: object
+      properties:
+        order_no:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+        refund_no:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+        payment_no:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+        status:
+          type: string
+          enum:
+          - PENDING_REVIEW
+          - REJECTED
+          - PENDING
+          - PROCESSING
+          - UNKNOWN
+          - SUCCEEDED
+          - FAILED
+        refund_kind:
+          type: string
+          enum:
+          - USER
+          - SYSTEM
+        amount:
+          type: integer
+          minimum: 1
+          maximum: 18446744073709551615
+        currency:
+          const: CNY
+        refund_type:
+          type: string
+          enum:
+          - FULL
+          - PARTIAL
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              order_item_id:
+                type: string
+                minLength: 1
+                maxLength: 64
+                pattern: \S
+              quantity:
+                type: integer
+                minimum: 1
+                maximum: 999
+              amount:
+                type: integer
+                minimum: 1
+                maximum: 18446744073709551615
+            required:
+            - order_item_id
+            - quantity
+            - amount
+            additionalProperties: false
+          minItems: 1
+          maxItems: 200
+          uniqueItems: true
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          pattern: \S
+        created_at:
+          $ref: ../schemas/common.json#/$defs/Timestamp
+        failure_code:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+        reapply_until:
+          $ref: ../schemas/common.json#/$defs/Timestamp
+        reject_reason_code:
+          type: string
+          enum:
+          - INSUFFICIENT_EVIDENCE
+          - INVALID_REFUND_REASON
+          - AMOUNT_MISMATCH
+          - DUPLICATE_APPLICATION
+          - OTHER
+        reject_reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          pattern: \S
+        internal_remark:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          pattern: \S
+      required:
+      - order_no
+      - refund_no
+      - payment_no
+      - status
+      - refund_kind
+      - amount
+      - currency
+      - created_at
+      additionalProperties: false
+      allOf:
+      - if:
+          properties:
+            status:
+              const: REJECTED
+        then:
+          required:
+          - reject_reason_code
+          - reject_reason
+        else:
+          not:
+            anyOf:
+            - required:
+              - reject_reason_code
+            - required:
+              - reject_reason
+      - if:
+          properties:
+            refund_kind:
+              const: USER
+        then:
+          required:
+          - items
+          - refund_type
+          - reason
+    Stock:
+      type: object
+      properties:
+        sku_id:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+        warehouse_code:
+          const: DEFAULT
+        total_stock:
+          type: integer
+          minimum: 0
+          maximum: 18446744073709551615
+        available_stock:
+          type: integer
+          minimum: 0
+          maximum: 18446744073709551615
+        reserved_stock:
+          type: integer
+          minimum: 0
+          maximum: 18446744073709551615
+        sold_stock:
+          type: integer
+          minimum: 0
+          maximum: 18446744073709551615
+        seckill_locked_stock:
+          type: integer
+          minimum: 0
+          maximum: 18446744073709551615
+      required:
+      - sku_id
+      - warehouse_code
+      - total_stock
+      - available_stock
+      - reserved_stock
+      - sold_stock
+      - seckill_locked_stock
+      additionalProperties: false
+    Adjustment:
+      type: object
+      properties:
+        adjustment_no:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: ^\S(?:[\s\S]*\S)?$
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          pattern: \S
+        items:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: object
+            properties:
+              warehouse_code:
+                const: DEFAULT
+              sku_id:
+                type: string
+                pattern: ^[1-9][0-9]{0,19}$
+                format: uint64-id
+              delta:
+                type: integer
+                minimum: -9223372036854775808
+                maximum: 9223372036854775807
+                not:
+                  const: 0
+            required:
+            - warehouse_code
+            - sku_id
+            - delta
+            additionalProperties: false
+      required:
+      - adjustment_no
+      - reason
+      - items
+      additionalProperties: false
+      description: 以 adjustment_no 防重，按 SKU 唯一，仅可调整 DEFAULT 仓。
+    Reservation:
+      type: object
+      properties:
+        order_no:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+        reservation_no:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+        status:
+          type: string
+          enum:
+          - RESERVED
+          - CONFIRMED
+          - RELEASED
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              warehouse_code:
+                const: DEFAULT
+              sku_id:
+                type: string
+                minLength: 1
+                maxLength: 64
+                pattern: \S
+              quantity:
+                type: integer
+                minimum: 1
+                maximum: 999
+            required:
+            - warehouse_code
+            - sku_id
+            - quantity
+            additionalProperties: false
+          minItems: 1
+          maxItems: 200
+          uniqueItems: true
+      required:
+      - order_no
+      - reservation_no
+      - status
+      - items
+      additionalProperties: false
+    Exception:
+      type: object
+      properties:
+        order_no:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+        payment_no:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+        exception_type:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+        status:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+        refund_no:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+        created_at:
+          $ref: ../schemas/common.json#/$defs/Timestamp
+      required:
+      - order_no
+      - payment_no
+      - exception_type
+      - status
+      - created_at
+      additionalProperties: false
+    Scenario:
+      type: object
+      properties:
+        scenario:
+          type: string
+          enum:
+          - SUCCESS
+          - FAILURE
+          - UNKNOWN
+          - DELAY
+          - DROP
+          - DUPLICATE
+          - OUT_OF_ORDER
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          pattern: \S
+        delay_ms:
+          type: integer
+          minimum: 1
+          maximum: 4294967295
+      required:
+      - scenario
+      - reason
+      additionalProperties: false
+      if:
+        properties:
+          scenario:
+            const: DELAY
+      then:
+        required:
+        - delay_ms
+      else:
+        not:
+          required:
+          - delay_ms
+      description: DELAY 需要 delay_ms，其他场景不得传延迟。
+    PaymentScenario:
+      type: object
+      properties:
+        scenario:
+          type: string
+          enum:
+          - SUCCESS
+          - FAILURE
+          - UNKNOWN
+          - DELAY
+          - DROP
+          - DUPLICATE
+          - OUT_OF_ORDER
+          - DOUBLE_CHARGE
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          pattern: \S
+        delay_ms:
+          type: integer
+          minimum: 1
+          maximum: 4294967295
+      required:
+      - scenario
+      - reason
+      additionalProperties: false
+      if:
+        properties:
+          scenario:
+            const: DELAY
+      then:
+        required:
+        - delay_ms
+      else:
+        not:
+          required:
+          - delay_ms
+      description: DELAY 需要 delay_ms，其他场景不得传延迟。
+    ControlResult:
+      type: object
+      properties:
+        operation_no:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+        status:
+          type: string
+          enum:
+          - ACCEPTED
+          - APPLIED
+      required:
+      - operation_no
+      - status
+      additionalProperties: false
+    PaymentNotice:
+      type: object
+      properties:
+        order_no:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+        payment_no:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+        channel_trade_no:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: \S
+        currency:
+          const: CNY
+        channel_event_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: \S
+        merchant_no:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+        environment:
+          type: string
+          enum:
+          - local
+          - test
+        amount:
+          type: integer
+          minimum: 1
+          maximum: 18446744073709551615
+        status:
+          type: string
+          enum:
+          - SUCCEEDED
+          - FAILED
+          - PROCESSING
+        occurred_at:
+          $ref: ../schemas/common.json#/$defs/Timestamp
+        app_id:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+      required:
+      - order_no
+      - payment_no
+      - channel_trade_no
+      - currency
+      - channel_event_id
+      - merchant_no
+      - environment
+      - amount
+      - status
+      - occurred_at
+      - app_id
+      additionalProperties: false
+    RefundNotice:
+      type: object
+      properties:
+        order_no:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+        payment_no:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+        channel_trade_no:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: \S
+        currency:
+          const: CNY
+        channel_event_id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: \S
+        merchant_no:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+        environment:
+          type: string
+          enum:
+          - local
+          - test
+        amount:
+          type: integer
+          minimum: 1
+          maximum: 18446744073709551615
+        status:
+          type: string
+          enum:
+          - SUCCEEDED
+          - FAILED
+          - PROCESSING
+        occurred_at:
+          $ref: ../schemas/common.json#/$defs/Timestamp
+        refund_no:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+        channel_refund_no:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: \S
+        app_id:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+      required:
+      - order_no
+      - payment_no
+      - channel_trade_no
+      - currency
+      - channel_event_id
+      - merchant_no
+      - environment
+      - amount
+      - status
+      - occurred_at
+      - refund_no
+      - channel_refund_no
+      - app_id
+      additionalProperties: false
+    Ack:
+      type: object
+      properties:
+        code:
+          const: SUCCESS
+      required:
+      - code
+      additionalProperties: false
+    SummaryPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Summary'
+        total:
+          type: integer
+          minimum: 0
+          maximum: 18446744073709551615
+        page:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        page_size:
+          type: integer
+          minimum: 1
+          maximum: 100
+      required:
+      - items
+      - total
+      - page
+      - page_size
+      additionalProperties: false
+    PaymentPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Payment'
+        total:
+          type: integer
+          minimum: 0
+          maximum: 18446744073709551615
+        page:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        page_size:
+          type: integer
+          minimum: 1
+          maximum: 100
+      required:
+      - items
+      - total
+      - page
+      - page_size
+      additionalProperties: false
+    RefundPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Refund'
+        total:
+          type: integer
+          minimum: 0
+          maximum: 18446744073709551615
+        page:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        page_size:
+          type: integer
+          minimum: 1
+          maximum: 100
+      required:
+      - items
+      - total
+      - page
+      - page_size
+      additionalProperties: false
+    StockPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Stock'
+        total:
+          type: integer
+          minimum: 0
+          maximum: 18446744073709551615
+        page:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        page_size:
+          type: integer
+          minimum: 1
+          maximum: 100
+      required:
+      - items
+      - total
+      - page
+      - page_size
+      additionalProperties: false
+    ReservationPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Reservation'
+        total:
+          type: integer
+          minimum: 0
+          maximum: 18446744073709551615
+        page:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        page_size:
+          type: integer
+          minimum: 1
+          maximum: 100
+      required:
+      - items
+      - total
+      - page
+      - page_size
+      additionalProperties: false
+    ExceptionPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Exception'
+        total:
+          type: integer
+          minimum: 0
+          maximum: 18446744073709551615
+        page:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        page_size:
+          type: integer
+          minimum: 1
+          maximum: 100
+      required:
+      - items
+      - total
+      - page
+      - page_size
+      additionalProperties: false
+    ReviewPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Review'
+        total:
+          type: integer
+          minimum: 0
+          maximum: 18446744073709551615
+        page:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        page_size:
+          type: integer
+          minimum: 1
+          maximum: 100
+      required:
+      - items
+      - total
+      - page
+      - page_size
+      additionalProperties: false
+  responses:
+    Error400:
+      description: VALIDATION_ERROR
+      content:
+        application/json:
+          schema:
+            allOf:
+            - $ref: ../schemas/common.json#/$defs/Failure
+            - type: object
+              properties:
+                code:
+                  type: string
+                  enum:
+                  - VALIDATION_ERROR
+    Error401Unauthorized:
+      description: UNAUTHORIZED
+      content:
+        application/json:
+          schema:
+            allOf:
+            - $ref: ../schemas/common.json#/$defs/Failure
+            - type: object
+              properties:
+                code:
+                  type: string
+                  enum:
+                  - UNAUTHORIZED
+    Error403:
+      description: FORBIDDEN RISK_REJECTED
+      content:
+        application/json:
+          schema:
+            allOf:
+            - $ref: ../schemas/common.json#/$defs/Failure
+            - type: object
+              properties:
+                code:
+                  type: string
+                  enum:
+                  - FORBIDDEN
+                  - RISK_REJECTED
+    Error404:
+      description: RESOURCE_NOT_FOUND
+      content:
+        application/json:
+          schema:
+            allOf:
+            - $ref: ../schemas/common.json#/$defs/Failure
+            - type: object
+              properties:
+                code:
+                  type: string
+                  enum:
+                  - RESOURCE_NOT_FOUND
+    Error409InventoryInsufficient:
+      description: IDEMPOTENCY_CONFLICT ORDER_STATUS_CONFLICT QUOTE_EXPIRED QUOTE_MISMATCH QUOTE_USED PRICE_INCREASED INVENTORY_INSUFFICIENT
+      content:
+        application/json:
+          schema:
+            allOf:
+            - $ref: ../schemas/common.json#/$defs/Failure
+            - type: object
+              properties:
+                code:
+                  type: string
+                  enum:
+                  - IDEMPOTENCY_CONFLICT
+                  - ORDER_STATUS_CONFLICT
+                  - QUOTE_EXPIRED
+                  - QUOTE_MISMATCH
+                  - QUOTE_USED
+                  - PRICE_INCREASED
+                  - INVENTORY_INSUFFICIENT
+            - if:
+                properties:
+                  code:
+                    const: PRICE_INCREASED
+              then:
+                properties:
+                  details:
+                    type: object
+                    properties:
+                      quote:
+                        $ref: '#/components/schemas/Quote'
+                    required:
+                    - quote
+                    additionalProperties: false
+    Error422AmountOverflow:
+      description: INVALID_TRADE SKU_NOT_AVAILABLE PRODUCT_OFF_SHELF AMOUNT_OVERFLOW
+      content:
+        application/json:
+          schema:
+            allOf:
+            - $ref: ../schemas/common.json#/$defs/Failure
+            - type: object
+              properties:
+                code:
+                  type: string
+                  enum:
+                  - INVALID_TRADE
+                  - SKU_NOT_AVAILABLE
+                  - PRODUCT_OFF_SHELF
+                  - AMOUNT_OVERFLOW
+    Error429:
+      description: RATE_LIMITED
+      content:
+        application/json:
+          schema:
+            allOf:
+            - $ref: ../schemas/common.json#/$defs/Failure
+            - type: object
+              properties:
+                code:
+                  type: string
+                  enum:
+                  - RATE_LIMITED
+    Error500:
+      description: INTERNAL_ERROR
+      content:
+        application/json:
+          schema:
+            allOf:
+            - $ref: ../schemas/common.json#/$defs/Failure
+            - type: object
+              properties:
+                code:
+                  type: string
+                  enum:
+                  - INTERNAL_ERROR
+    Error503:
+      description: SERVICE_UNAVAILABLE
+      content:
+        application/json:
+          schema:
+            allOf:
+            - $ref: ../schemas/common.json#/$defs/Failure
+            - type: object
+              properties:
+                code:
+                  type: string
+                  enum:
+                  - SERVICE_UNAVAILABLE
+    Error504:
+      description: DEPENDENCY_TIMEOUT
+      content:
+        application/json:
+          schema:
+            allOf:
+            - $ref: ../schemas/common.json#/$defs/Failure
+            - type: object
+              properties:
+                code:
+                  type: string
+                  enum:
+                  - DEPENDENCY_TIMEOUT
+    Error409OrderStatusConflict:
+      description: IDEMPOTENCY_CONFLICT ORDER_STATUS_CONFLICT
+      content:
+        application/json:
+          schema:
+            allOf:
+            - $ref: ../schemas/common.json#/$defs/Failure
+            - type: object
+              properties:
+                code:
+                  type: string
+                  enum:
+                  - IDEMPOTENCY_CONFLICT
+                  - ORDER_STATUS_CONFLICT
+    Error422InvalidTrade:
+      description: INVALID_TRADE
+      content:
+        application/json:
+          schema:
+            allOf:
+            - $ref: ../schemas/common.json#/$defs/Failure
+            - type: object
+              properties:
+                code:
+                  type: string
+                  enum:
+                  - INVALID_TRADE
+    Error409RefundExpired:
+      description: IDEMPOTENCY_CONFLICT ORDER_STATUS_CONFLICT REFUND_IN_PROGRESS REFUND_EXPIRED
+      content:
+        application/json:
+          schema:
+            allOf:
+            - $ref: ../schemas/common.json#/$defs/Failure
+            - type: object
+              properties:
+                code:
+                  type: string
+                  enum:
+                  - IDEMPOTENCY_CONFLICT
+                  - ORDER_STATUS_CONFLICT
+                  - REFUND_IN_PROGRESS
+                  - REFUND_EXPIRED
+    Error422RefundAmountExceeded:
+      description: INVALID_TRADE REFUND_AMOUNT_EXCEEDED
+      content:
+        application/json:
+          schema:
+            allOf:
+            - $ref: ../schemas/common.json#/$defs/Failure
+            - type: object
+              properties:
+                code:
+                  type: string
+                  enum:
+                  - INVALID_TRADE
+                  - REFUND_AMOUNT_EXCEEDED
+    Error401InvalidSignature:
+      description: INVALID_SIGNATURE
+      content:
+        application/json:
+          schema:
+            allOf:
+            - $ref: ../schemas/common.json#/$defs/Failure
+            - type: object
+              properties:
+                code:
+                  type: string
+                  enum:
+                  - INVALID_SIGNATURE
+    Error409PaymentAmountMismatch:
+      description: CALLBACK_CONFLICT PAYMENT_AMOUNT_MISMATCH
+      content:
+        application/json:
+          schema:
+            allOf:
+            - $ref: ../schemas/common.json#/$defs/Failure
+            - type: object
+              properties:
+                code:
+                  type: string
+                  enum:
+                  - CALLBACK_CONFLICT
+                  - PAYMENT_AMOUNT_MISMATCH
+    Error409InventoryInsufficientadjustStock:
+      description: IDEMPOTENCY_CONFLICT ORDER_STATUS_CONFLICT INVENTORY_INSUFFICIENT
+      content:
+        application/json:
+          schema:
+            allOf:
+            - $ref: ../schemas/common.json#/$defs/Failure
+            - type: object
+              properties:
+                code:
+                  type: string
+                  enum:
+                  - IDEMPOTENCY_CONFLICT
+                  - ORDER_STATUS_CONFLICT
+                  - INVENTORY_INSUFFICIENT
+    ReadConflict:
+      description: ORDER_STATUS_CONFLICT
+      content:
+        application/json:
+          schema:
+            allOf:
+            - $ref: ../schemas/common.json#/$defs/Failure
+            - properties:
+                code:
+                  const: ORDER_STATUS_CONFLICT
