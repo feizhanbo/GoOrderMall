@@ -188,8 +188,7 @@ Group 分配消息。 - 通过 Pending Entries List
 ACK；失败消息进入重试或补偿流程。
 
 Redis Streams 不替代 RabbitMQ
-的通用领域事件职责。首期如果压测尚未证明需要，可先实现 RabbitMQ
-消费链路，秒杀入口再单独引入 Redis Streams。
+的通用领域事件职责。SEC-001 冻结秒杀入口使用 Redis Streams，RabbitMQ 继续投递交易领域事件。
 
 ### 3.3 不建议首期引入的技术
 
@@ -440,44 +439,12 @@ Payment 退款结果 → RefundSucceeded → Order 按原退款编号更新售�
 - UNKNOWN 留在 CLOSING。确认未付且已关闭，或已扣款不履约且全额退款已可靠建单，才可登记释放决定，再按预占号释放。确认全部释放后，Order 在同一事务转 CLOSED 并登记 OrderClosed Outbox。该事件只表明订单关闭，不代表退款到账。
 - 超时关单且按时付款，满足 02 B07 全部条件才可抢先恢复 PAID。恢复与开始释放共用订单行条件更新，互斥。已关闭只记录异常并追踪退款。
 
-### 7.4 秒杀流程
+### 7.4 秒杀流程（SEC-001）
 
-``` text
-运营创建活动和场次
-   |
-Inventory 分配秒杀配额
-   |
-Seckill 预热活动缓存、库存和限购数据
-   |
-用户发起抢购
-   |
-Redis Lua 原子校验：
-活动时间、库存、用户限购、请求幂等
-   |
-生成 request_no / seckill token
-   |
-Redis Streams（高并发入口队列）
-   |
-Worker Consumer Group
-   |
-Seckill 持久化抢购请求
-   |
-Order 创建秒杀订单
-   |
-Inventory DB 最终预占配额
-   |
-成功：订单进入待支付
-失败：回补 Redis 名额并记录补偿结果
-```
-
-关键要求： 1. Redis 是高并发准入层，不是最终库存事实来源。 2. Lua
-原子完成库存扣减、限购校验和请求防重。 3.
-数据库库存/配额使用条件更新和唯一约束做最终校验。 4. 用户限购由 Redis
-快速校验和数据库业务记录双重保障。 5. 消息重复消费不能重复创建订单。 6.
-下单失败必须回补 Redis 库存和用户限购名额。 7. 回补动作必须有 request_no
-级别幂等。 8.
-未支付订单超时关闭后，按活动规则释放数据库预占配额，并同步修复 Redis
-准入计数。 9. 秒杀活动结束、缓存失效和 Worker 重启都需要可恢复机制。
+1. Seckill 管理活动，调用 Inventory 划拨并校验预热，按场次版本开放。API 通过 Risk、User 和 Product 的公开 api 取得身份校验结果、地址和可信商品信息。
+2. Seckill 保存请求准备记录。Redis 5.0.14 Lua 校验、预扣并 XADD，Seckill 本地事务提交受理和持久限购后才能返回 202。Redis Streams 为唯一抢购入口队列，MySQL 能在队列全失时恢复。Redis 不承担最终业务事实。
+3. Seckill Worker 核对持久请求，调用 Order.CreateSeckillOrder。Order 锚定唯一订单后通过 Inventory.ReserveQuota 预占，待支付提交后 Seckill 关联订单并 ACK。各模块只提交本地事务，网络调用在事务外。
+4. RabbitMQ 沿用 Outbox/Inbox 投递结果与支付关闭事实。Seckill 不注入 Order 的内部服务，Order 不反查 Seckill，依赖只从 Seckill 编排到 Order 再到 Inventory。入口由 bootstrap 组装。模块不共享表、仓储或事务。故障与重建见核心业务 §8，数据见数据库 §10，HTTP 见接口 §11。
 
 ### 7.5 积分账户与消费等级
 
@@ -842,7 +809,7 @@ Model、Repository、SQL、迁移脚本和数据库测试必须以数据库详�
 
   退款                    支持部分退款             退款后等级贡献的具体规则
 
-  秒杀限购                预占数量和已购数量分离   取消订单是否恢复购买额度
+  秒杀限购                预占数量和已购数量分离   未支付关闭恢复，已购不恢复（SEC-001）
 
   抽奖                    加权无放回，公布延迟 300 各等级权重及奖励规则
                           秒                       

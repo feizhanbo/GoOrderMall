@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "allOf": [
+    {
+      "$ref": "envelope.json"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "event_type": {
+          "const": "SeckillOrderCreated"
+        },
+        "event_version": {
+          "const": 1
+        },
+        "producer": {
+          "const": "seckill"
+        },
+        "aggregate_type": {
+          "const": "SeckillRequest"
+        },
+        "trace_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "\\S"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "request_no": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "\\S"
+            },
+            "order_no": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "\\S"
+            },
+            "session_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20,
+              "pattern": "^[1-9][0-9]{0,19}$"
+            },
+            "user_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20,
+              "pattern": "^[1-9][0-9]{0,19}$"
+            },
+            "sku_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20,
+              "pattern": "^[1-9][0-9]{0,19}$"
+            },
+            "quantity": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 999
+            },
+            "reservation_no": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "\\S"
+            },
+            "amount": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 18446744073709551615
+            },
+            "currency": {
+              "const": "CNY"
+            },
+            "payment_deadline": {
+              "$ref": "../schemas/common.json#/$defs/Timestamp"
+            }
+          },
+          "required": [
+            "request_no",
+            "order_no",
+            "session_id",
+            "user_id",
+            "sku_id",
+            "quantity",
+            "reservation_no",
+            "amount",
+            "currency",
+            "payment_deadline"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "event_type",
+        "event_version",
+        "producer",
+        "aggregate_type",
+        "trace_id",
+        "payload"
+      ]
+    }
+  ],
+  "unevaluatedProperties": false
+}

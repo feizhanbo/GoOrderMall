@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/url"
 	"ordersys/internal/shared/event"
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -61,6 +62,45 @@ func Decode(e event.Envelope) (Payload, error) {
 		if !valid {
 			return p, ErrInvalid
 		}
+	}
+	if p.Module == "seckill" || strings.HasPrefix(p.Action, "seckill.") || strings.HasPrefix(p.TargetType, "Seckill") {
+		var after map[string]string
+		if p.Module != "seckill" || p.OperatorType != "ADMIN" || strings.TrimSpace(p.Reason) == "" || utf8.RuneCountInString(p.Reason) > 500 || string(p.Before) != "null" || json.Unmarshal(p.After, &after) != nil || len(after) != 1 || !ID(after["version"]) {
+			return p, ErrInvalid
+		}
+		switch p.Action {
+		case "seckill.create", "seckill.edit", "seckill.publish", "seckill.disable":
+			if p.TargetType != "SeckillActivity" {
+				return p, ErrInvalid
+			}
+		case "seckill.session":
+			if p.TargetType != "SeckillSession" {
+				return p, ErrInvalid
+			}
+		default:
+			return p, ErrInvalid
+		}
+		return p, nil
+	}
+	if p.Action == "inspection.recheck" || p.TargetType == "InspectionReview" {
+		var snap map[string]string
+		if p.Action != "inspection.recheck" || p.TargetType != "InspectionReview" || p.Module != "tasks" || p.OperatorType != "ADMIN" || strings.TrimSpace(p.Reason) == "" || utf8.RuneCountInString(p.Reason) > 500 || string(p.Before) != "null" || json.Unmarshal(p.After, &snap) != nil || len(snap) != 1 || !ID(snap["issue_id"]) {
+			return p, ErrInvalid
+		}
+		return p, nil
+	}
+	if p.Module == "tasks" || p.Action == "task.retry" || p.TargetType == "TaskRetry" {
+		var snap map[string]string
+		if p.Module != "tasks" || p.Action != "task.retry" || p.TargetType != "TaskRetry" || p.OperatorType != "ADMIN" || strings.TrimSpace(p.Reason) == "" || utf8.RuneCountInString(p.Reason) > 500 || string(p.Before) != "null" || json.Unmarshal(p.After, &snap) != nil || len(snap) != 1 || !taskNumber.MatchString(snap["task_no"]) {
+			return p, ErrInvalid
+		}
+		return p, nil
+	}
+	if p.TargetType == "RefundOperation" {
+		if !validRefund(p) {
+			return p, ErrInvalid
+		}
+		return p, nil
 	}
 	if p.Module == "payment" {
 		var snapshot map[string]string
@@ -249,3 +289,5 @@ func snapshotValid(target string, m map[string]json.RawMessage) bool {
 	}
 	return true
 }
+
+var taskNumber = regexp.MustCompile("^[TO][1-9][0-9]{0,19}$")

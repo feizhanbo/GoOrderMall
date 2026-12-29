@@ -1,0 +1,661 @@
+openapi: 3.1.0
+info:
+  title: OrderSys 失败任务管理
+  version: 1.0.0
+security:
+- AdminBearer: []
+paths:
+  /admin/api/v1/tasks:
+    get:
+      operationId: listFailures
+      x-permission: tasks.manage
+      x-implemented-task: REL-001
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      - name: source
+        in: query
+        required: false
+        schema: &id003
+          type: string
+          enum:
+          - WORKER
+          - OUTBOX
+          - CONSUMER
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageResponse'
+        '400':
+          description: 参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未认证
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 仅超级管理员
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: 服务不可用
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /admin/api/v1/tasks/{task_no}:
+    get:
+      operationId: getFailure
+      x-permission: tasks.manage
+      x-implemented-task: REL-001
+      parameters:
+      - name: task_no
+        in: path
+        required: true
+        schema: &id001
+          type: string
+          pattern: ^[TO][1-9][0-9]{0,19}$
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskResponse'
+        '400':
+          description: 参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未认证
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 仅超级管理员
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: 服务不可用
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 无此记录
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /admin/api/v1/tasks/{task_no}/retry:
+    post:
+      operationId: retryFailure
+      x-permission: tasks.manage
+      x-implemented-task: REL-001
+      parameters:
+      - name: task_no
+        in: path
+        required: true
+        schema: *id001
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 原键重放
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReceiptResponse'
+        '400':
+          description: 参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未认证
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 仅超级管理员
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: 服务不可用
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 无此记录
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '202':
+          description: 已受理
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReceiptResponse'
+        '409':
+          description: TASK_RETRY_FORBIDDEN 或 IDEMPOTENCY_CONFLICT
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reason'
+  /admin/api/v1/inspections:
+    get:
+      operationId: listInspections
+      x-permission: tasks.manage
+      x-implemented-task: REL-003
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssuesResponse'
+        '400':
+          description: 参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未认证
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 仅超级管理员
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: 服务不可用
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /admin/api/v1/inspections/{issue_id}:
+    get:
+      operationId: getInspection
+      x-permission: tasks.manage
+      x-implemented-task: REL-003
+      parameters:
+      - name: issue_id
+        in: path
+        required: true
+        schema: &id002
+          type: string
+          pattern: ^[1-9][0-9]{0,19}$
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueHistoryResponse'
+        '400':
+          description: 参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未认证
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 仅超级管理员
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: 服务不可用
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 无此记录
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /admin/api/v1/inspections/{issue_id}/recheck:
+    post:
+      operationId: requestInspectionReview
+      x-permission: tasks.manage
+      x-implemented-task: REL-003
+      parameters:
+      - name: issue_id
+        in: path
+        required: true
+        schema: *id002
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 原键重放
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecheckResponse'
+        '400':
+          description: 参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: 未认证
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 仅超级管理员
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: 服务不可用
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 无此记录
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '202':
+          description: 已受理
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecheckResponse'
+        '409':
+          description: INSPECTION_CONFLICT 或 IDEMPOTENCY_CONFLICT
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reason'
+components:
+  securitySchemes:
+    AdminBearer:
+      type: http
+      scheme: bearer
+  schemas:
+    Task:
+      type: object
+      properties:
+        task_no: *id001
+        source: *id003
+        original_no: &id004
+          type: string
+        task_type: *id004
+        biz_key: *id004
+        status:
+          type: string
+          enum:
+          - FAILED
+          - DEAD
+          - PUBLISHED
+          - SUCCEEDED
+          - RETRY_WAIT
+          - RUNNING
+          - PUBLISHING
+          - PENDING
+        attempts: &id006
+          type: integer
+          minimum: 0
+        last_error: *id004
+        next_action:
+          type: string
+          enum:
+          - WAIT
+          - INVESTIGATE
+          - VERIFY
+          - RETRY
+          - NONE
+        created_at: &id005
+          type: string
+          format: date-time
+        next_run_at: *id005
+      required:
+      - task_no
+      - source
+      - original_no
+      - task_type
+      - biz_key
+      - status
+      - attempts
+      - last_error
+      - next_action
+      - created_at
+      additionalProperties: false
+    Page:
+      type: object
+      properties:
+        page: *id006
+        page_size: *id006
+        total: *id006
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Task'
+      required:
+      - page
+      - page_size
+      - total
+      - items
+      additionalProperties: false
+    Receipt:
+      type: object
+      properties:
+        task_no: *id001
+        accepted:
+          const: true
+      required:
+      - task_no
+      - accepted
+      additionalProperties: false
+    Reason:
+      type: object
+      properties:
+        reason:
+          type: string
+          pattern: \S
+          maxLength: 500
+      required:
+      - reason
+      additionalProperties: false
+    Error:
+      type: object
+      properties:
+        code: *id004
+        message: *id004
+        request_id: *id004
+        timestamp: *id005
+        details:
+          type: object
+      required:
+      - code
+      - message
+      - request_id
+      - timestamp
+      - details
+      additionalProperties: false
+    PageResponse:
+      type: object
+      properties:
+        code:
+          const: OK
+        message: *id004
+        request_id: *id004
+        timestamp: *id005
+        data:
+          $ref: '#/components/schemas/Page'
+      required:
+      - code
+      - message
+      - request_id
+      - timestamp
+      - data
+      additionalProperties: false
+    TaskResponse:
+      type: object
+      properties:
+        code:
+          const: OK
+        message: *id004
+        request_id: *id004
+        timestamp: *id005
+        data:
+          $ref: '#/components/schemas/Task'
+      required:
+      - code
+      - message
+      - request_id
+      - timestamp
+      - data
+      additionalProperties: false
+    ReceiptResponse:
+      type: object
+      properties:
+        code:
+          const: OK
+        message: *id004
+        request_id: *id004
+        timestamp: *id005
+        data:
+          $ref: '#/components/schemas/Receipt'
+      required:
+      - code
+      - message
+      - request_id
+      - timestamp
+      - data
+      additionalProperties: false
+    Issue:
+      type: object
+      properties:
+        issue_id: *id002
+        rule: &id007
+          type: string
+        biz_no: *id007
+        owner: *id007
+        advice: *id007
+        status:
+          enum:
+          - OPEN
+          - RECHECK
+          - RESOLVED
+        evidence:
+          type: object
+        detected_at: &id008
+          type: string
+          format: date-time
+        checked_at: *id008
+      required:
+      - issue_id
+      - rule
+      - biz_no
+      - owner
+      - advice
+      - status
+      - evidence
+      - detected_at
+      - checked_at
+      additionalProperties: false
+    Issues:
+      type: object
+      properties:
+        page: &id009
+          type: integer
+          minimum: 0
+        page_size: *id009
+        total: *id009
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Issue'
+      required:
+      - page
+      - page_size
+      - total
+      - items
+      additionalProperties: false
+    IssueHistory:
+      type: object
+      properties:
+        issue:
+          $ref: '#/components/schemas/Issue'
+        history:
+          type: array
+          items:
+            type: object
+            properties:
+              status: *id007
+              evidence:
+                type: object
+              created_at: *id008
+              admin_id: *id002
+              reason: *id007
+            required:
+            - status
+            - evidence
+            - created_at
+            additionalProperties: false
+      required:
+      - issue
+      - history
+      additionalProperties: false
+    Recheck:
+      type: object
+      properties:
+        issue_id: *id002
+        accepted:
+          const: true
+      required:
+      - issue_id
+      - accepted
+      additionalProperties: false
+    IssuesResponse:
+      type: object
+      properties:
+        code:
+          const: OK
+        message: &id010
+          type: string
+        request_id: *id010
+        timestamp:
+          type: string
+          format: date-time
+        data:
+          $ref: '#/components/schemas/Issues'
+      required:
+      - code
+      - message
+      - request_id
+      - timestamp
+      - data
+      additionalProperties: false
+    IssueHistoryResponse:
+      type: object
+      properties:
+        code:
+          const: OK
+        message: &id011
+          type: string
+        request_id: *id011
+        timestamp:
+          type: string
+          format: date-time
+        data:
+          $ref: '#/components/schemas/IssueHistory'
+      required:
+      - code
+      - message
+      - request_id
+      - timestamp
+      - data
+      additionalProperties: false
+    RecheckResponse:
+      type: object
+      properties:
+        code:
+          const: OK
+        message: &id012
+          type: string
+        request_id: *id012
+        timestamp:
+          type: string
+          format: date-time
+        data:
+          $ref: '#/components/schemas/Recheck'
+      required:
+      - code
+      - message
+      - request_id
+      - timestamp
+      - data
+      additionalProperties: false

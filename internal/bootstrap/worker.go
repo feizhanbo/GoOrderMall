@@ -5,14 +5,23 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"ordersys/internal/config"
+	"ordersys/internal/inspection"
 	"ordersys/internal/modules/audit"
 	inventory "ordersys/internal/modules/inventory/api"
 	invapp "ordersys/internal/modules/inventory/application"
+	invdb "ordersys/internal/modules/inventory/infrastructure"
 	orderapp "ordersys/internal/modules/order/application"
+	orderdb "ordersys/internal/modules/order/infrastructure"
+	pay "ordersys/internal/modules/payment/application"
+	paydb "ordersys/internal/modules/payment/infrastructure"
 	"ordersys/internal/modules/payment/mock"
+	products "ordersys/internal/modules/product/application"
+	sec "ordersys/internal/modules/seckill/application"
+	secdb "ordersys/internal/modules/seckill/infrastructure"
 	"ordersys/internal/platform/logger"
 	"ordersys/internal/platform/outbox"
 	"ordersys/internal/platform/rabbitmq"
+	journal "ordersys/internal/platform/recovery"
 	"ordersys/internal/platform/tasks"
 	"ordersys/internal/shared/event"
 	"sync"
@@ -35,6 +44,12 @@ func RunWorkerWithTasks(ctx context.Context, cfg config.Config, log *logger.Logg
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var wg sync.WaitGroup
+	var consumers []tasks.Registration
+	recovery := func(queue string, handler func(context.Context, event.Envelope) error) rabbitmq.Recovery {
+		r := rabbitmq.Recovery{Store: tasks.Store{DB: deps.db, Timeout: cfg.DependencyTimeout}, Queue: queue, MaxAttempts: cfg.RabbitMQ.MaxAttempts, Delay: cfg.RabbitMQ.RetryDelay, Handle: handler}
+		consumers = append(consumers, r.Registration())
+		return r
+	}
 	defer func() { cancel(); wg.Wait() }()
 	// Retain release facts before starting the mandatory relay. Delivery to Order
 	// is deliberately not simulated here.
@@ -84,20 +99,125 @@ func RunWorkerWithTasks(ctx context.Context, cfg config.Config, log *logger.Logg
 				}()
 			}
 			consume := func(queue string, h func(context.Context, event.Envelope) error) {
-				poll(queue, func(ctx context.Context) (bool, error) { return mq.ConsumeOne(ctx, queue, h) })
+				r := recovery(queue, h)
+				poll(queue, func(ctx context.Context) (bool, error) { return r.Once(ctx, mq) })
 			}
 			consume("ordersys.payment.succeeded.v1", paid.Consume)
 			consume("ordersys.order.paid.v1", stock.ConsumePaid)
+			if cfg.Seckill.Consume {
+				feedback := sec.Feedback{Admission: sec.Admission{Campaigns: sec.Campaigns{Store: secdb.Store{DB: deps.db}, Timeout: cfg.DependencyTimeout, Inventory: stock, Cache: secdb.Cache{Client: deps.redis, Prefix: "ordersys:seckill:"}}}, Orders: rec}
+				for _, route := range []string{"order.paid.v1", "order.closed.v1", inventory.ReleaseRoutingKey} {
+					queue := "ordersys.seckill." + route
+					if err = mq.DeclareSubscription(ctx, queue, route); err != nil {
+						return err
+					}
+					consume(queue, feedback.ConsumeFact)
+				}
+				entries = append(entries, feedback.Jobs()...)
+			}
 			poll("mock.delivery", deliver.Once)
+			if err = mq.DeclareSubscription(ctx, "ordersys.refund.succeeded.v1", "refund.succeeded.v1"); err != nil {
+				return err
+			}
+			refunds := orderapp.RefundService{Store: rec.Store, Payment: svc.Store}
+			executor := paydb.RefundWorker{Store: svc.Store, Provider: ch, Log: log}
+			consume("ordersys.refund.succeeded.v1", refunds.Consume)
+			poll("refund.delivery", deliver.RefundOnce)
+			poll("refund.channel", executor.Once)
+			poll("refund.sync", refunds.Once)
+			reconciler := pay.Reconciler{Store: svc.Store, Provider: ch, Orders: orderdb.Store{DB: deps.db, Timeout: cfg.DependencyTimeout}, Log: log}
+			for _, kind := range []string{"PAYMENT", "REFUND"} {
+				kind := kind
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					for ctx.Err() == nil {
+						more, err := reconciler.Once(ctx, kind)
+						if err != nil && ctx.Err() == nil {
+							log.Log("warn", "statement check deferred", map[string]any{"kind": kind})
+						}
+						if more {
+							continue
+						}
+						select {
+						case <-ctx.Done():
+							return
+						case <-time.After(5 * time.Second):
+						}
+					}
+				}()
+			}
 			wg.Add(1)
 			go func() { defer wg.Done(); svc.Run(ctx) }()
 		}
 		if cfg.Order.Enabled {
+			scanner := inspection.Scanner{Timeout: cfg.DependencyTimeout, Inventory: invdb.Store{DB: deps.db}, Orders: orderdb.Store{DB: deps.db, Timeout: cfg.DependencyTimeout}, Payments: paydb.Store{DB: deps.db, Timeout: cfg.DependencyTimeout, Env: cfg.Env}, Journal: journal.Store{DB: deps.db, Timeout: cfg.DependencyTimeout}, Log: log}
+			for _, stream := range []string{"inventory", "order"} {
+				stream := stream
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					for ctx.Err() == nil {
+						more, err := scanner.Once(ctx, stream)
+						if err != nil && ctx.Err() == nil {
+							log.Log("warn", "inspection deferred", map[string]any{"stream": stream})
+						}
+						if err == nil && more {
+							continue
+						}
+						select {
+						case <-ctx.Done():
+							return
+						case <-time.After(5 * time.Second):
+						}
+					}
+				}()
+			}
 			rec, err := orderRecovery(ctx, cfg, deps)
 			if err != nil {
 				return err
 			}
 			entries = append(entries, rec.Registrations()...)
+			svc, _, err := paymentService(ctx, cfg, deps, log)
+			if err != nil {
+				return err
+			}
+			if !cfg.Payment.MockEnabled {
+				svc.Channel = nil
+			}
+			closer := orderapp.Closing{Recovery: rec, Payments: pay.Closer{Service: svc}}
+			entries = append(entries, closer.Registration())
+			for _, route := range []string{"order.close.requested.v1", "order.closed.v1"} {
+				if err = mq.DeclareSubscription(ctx, "ordersys."+route, route); err != nil {
+					return err
+				}
+			}
+			wake := recovery("ordersys.order.close.requested.v1", closer.Wake)
+			wg.Add(2)
+			go func() { defer wg.Done(); closer.Run(ctx, log) }()
+			go func() {
+				defer wg.Done()
+				for ctx.Err() == nil {
+					ok, e := wake.Once(ctx, mq)
+					if e == nil && ok {
+						continue
+					}
+					delay := cfg.RabbitMQ.Poll
+					if e != nil {
+						delay = cfg.RabbitMQ.RetryDelay
+					}
+					select {
+					case <-ctx.Done():
+						return
+					case <-time.After(delay):
+					}
+				}
+			}()
+			if cfg.Seckill.Consume {
+				if err = mq.DeclareSubscription(ctx, "ordersys.seckill.order.created.v1", "seckill.order.created.v1"); err != nil {
+					return err
+				}
+			}
 			if err = mq.DeclareSubscription(ctx, "ordersys.order.created.v1", "order.created.v1"); err != nil {
 				return err
 			}
@@ -119,11 +239,12 @@ func RunWorkerWithTasks(ctx context.Context, cfg config.Config, log *logger.Logg
 		if e = mq.DeclareSubscription(ctx, queue, "audit.operation.recorded.v1"); e != nil {
 			return e
 		}
+		auditConsumer := recovery(queue, audits.Consume)
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			for ctx.Err() == nil {
-				handled, e := mq.ConsumeOne(ctx, queue, audits.Consume)
+				handled, e := auditConsumer.Once(ctx, mq)
 				delay := cfg.RabbitMQ.Poll
 				if e != nil {
 					delay = cfg.RabbitMQ.RetryDelay
@@ -142,14 +263,44 @@ func RunWorkerWithTasks(ctx context.Context, cfg config.Config, log *logger.Logg
 		}()
 	}
 	taskErrors := make(chan error, 1)
-	if cfg.Tasks.Enabled {
+	if cfg.Tasks.Enabled || len(consumers) > 0 {
 		var id [16]byte
 		if _, err := rand.Read(id[:]); err != nil {
 			return err
 		}
-		copied := append([]tasks.Registration(nil), entries...)
+		copied := append([]tasks.Registration(nil), consumers...)
+		if cfg.Tasks.Enabled {
+			copied = append(copied, entries...)
+		}
 		if cfg.Product.Enabled {
 			copied = append(copied, productCache(deps, log).Registration())
+		}
+		if cfg.Seckill.Enabled {
+			inv, e := invapp.New(ctx, deps.db, cfg.DependencyTimeout)
+			if e != nil {
+				return e
+			}
+			prod, e := products.New(ctx, deps.db, cfg.DependencyTimeout, productCache(deps, log))
+			if e != nil {
+				return e
+			}
+			campaigns := sec.Campaigns{Store: secdb.Store{DB: deps.db}, Products: prod, Inventory: inv, Cache: secdb.Cache{Client: deps.redis, Prefix: "ordersys:seckill:"}, Timeout: cfg.DependencyTimeout}
+			copied = append(copied, campaigns.Registrations()...)
+			if cfg.Seckill.Admission {
+				admission := sec.Admission{Campaigns: campaigns}
+				copied = append(copied, admission.Registration())
+				if cfg.Seckill.Consume {
+					rec, err := orderRecovery(ctx, cfg, deps)
+					if err != nil {
+						return err
+					}
+					consumer := sec.Consumer{Admission: admission, Orders: rec, Owner: hex.EncodeToString(id[:]), Lease: cfg.Tasks.Lease, Log: log}
+					wg.Add(1)
+					go func() { defer wg.Done(); consumer.Run(ctx) }()
+					wg.Add(1)
+					go func() { defer wg.Done(); consumer.Maintenance(ctx) }()
+				}
+			}
 		}
 		entries = copied
 		for i := range copied {
@@ -190,12 +341,18 @@ func RunWorkerWithTasks(ctx context.Context, cfg config.Config, log *logger.Logg
 			}
 			owner = hex.EncodeToString(id[:])
 		}
-		relay := outbox.Relay{Leases: outbox.Leases{DB: deps.db, Timeout: cfg.DependencyTimeout}, Publisher: rabbitmq.Client{URL: c.URL, Exchange: c.Exchange, Timeout: c.Timeout}, Owner: owner, Lease: c.Lease, RetryDelay: c.RetryDelay, Batch: c.Batch, MaxAttempts: c.MaxAttempts, Log: func(id, trace, status string) {
+		relay := outbox.Relay{Leases: outbox.Leases{DB: deps.db, Timeout: cfg.DependencyTimeout}, Owner: owner, Lease: c.Lease, RetryDelay: c.RetryDelay, Batch: c.Batch, MaxAttempts: c.MaxAttempts, Log: func(id, trace, status string) {
 			log.Log("info", "outbox delivery", map[string]interface{}{"event_id": id, "trace_id": trace, "status": status})
 		}}
 		log.Log("info", "Worker relay started", nil)
 		for ctx.Err() == nil {
-			if err := relay.Once(ctx); err != nil && ctx.Err() == nil {
+			// Share one bounded AMQP session for the batch, preserving a
+			// mandatory return and publisher confirm for each event.
+			publisher := (rabbitmq.Client{URL: c.URL, Exchange: c.Exchange, Timeout: c.Timeout}).NewBatch()
+			relay.Publisher = publisher
+			err := relay.Once(ctx)
+			publisher.Close()
+			if err != nil && ctx.Err() == nil {
 				log.Log("warn", "outbox relay iteration failed; retained for recovery", nil)
 			}
 			timer := time.NewTimer(c.Poll)

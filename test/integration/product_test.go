@@ -32,9 +32,13 @@ type catalog struct {
 }
 
 func catalogTest(t *testing.T) *catalog {
+	return catalogTestWithAuthTimeout(t, 10*time.Second)
+}
+
+func catalogTestWithAuthTimeout(t *testing.T, timeout time.Duration) *catalog {
 	f := newRisk(t)
 	ctx := context.Background()
-	a, e := admin.New(ctx, f.db.DB, []byte(strings.Repeat("m", 32)), f.svc, 10*time.Second)
+	a, e := admin.New(ctx, f.db.DB, []byte(strings.Repeat("m", 32)), f.svc, timeout)
 	if e != nil {
 		t.Fatal(e)
 	}

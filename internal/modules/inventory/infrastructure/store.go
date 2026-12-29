@@ -32,7 +32,7 @@ func UUID() (string, error) {
 func (s Store) Check(ctx context.Context) error {
 	for _, q := range []string{
 		"SELECT total_stock,available_stock,reserved_stock,sold_stock,seckill_locked_stock,version FROM inventory_stock LIMIT 0",
-		"SELECT request_digest,reservation_no FROM inventory_reservation LIMIT 0",
+		"SELECT request_digest,reservation_no,seckill_request_no FROM inventory_reservation LIMIT 0",
 		"SELECT quantity FROM inventory_reservation_item LIMIT 0",
 		"SELECT total_after,locked_after,sold_after FROM inventory_ledger LIMIT 0",
 		"SELECT id,request_digest FROM inventory_adjustment LIMIT 0",
@@ -165,9 +165,9 @@ func (t Tx) Move(sku uint64, no, op string, delta int64) error {
 	if v == math.MaxUint64 {
 		return api.ErrOverflow
 	}
-	e = t.exec(`UPDATE inventory_stock SET total_stock=?,available_stock=?,reserved_stock=?,sold_stock=?,version=version+1
+	e = t.exec(`UPDATE inventory_stock SET total_stock=?,available_stock=?,reserved_stock=?,sold_stock=?,seckill_locked_stock=?,version=version+1
  WHERE sku_id=? AND warehouse_code=? AND version=? AND available_stock=? AND reserved_stock=?`,
-		next.Total, next.Available, next.Reserved, next.Sold, sku, old.Warehouse, v, old.Available, old.Reserved)
+		next.Total, next.Available, next.Reserved, next.Sold, next.Locked, sku, old.Warehouse, v, old.Available, old.Reserved)
 	if e != nil {
 		return e
 	}
@@ -176,10 +176,13 @@ func (t Tx) Move(sku uint64, no, op string, delta int64) error {
 		return e
 	}
 	kind := api.Normal
+	if op == domain.LockStock || op == domain.UnlockStock || op == domain.SellStock {
+		kind = api.Seckill
+	}
 	if op == domain.Adjust {
 		kind = "ADJUSTMENT"
 	}
-	if op == domain.Reserve || op == domain.Confirm {
+	if op == domain.Reserve || op == domain.Confirm || op == domain.LockStock || op == domain.SellStock {
 		delta = -delta
 	}
 	return t.exec(`INSERT INTO inventory_ledger(ledger_no,sku_id,warehouse_code,biz_type,biz_no,operation_type,quantity_delta,

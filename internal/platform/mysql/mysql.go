@@ -14,7 +14,20 @@ import (
 )
 
 func Open(ctx context.Context, c config.MySQL) (*sqlx.DB, error) {
+	return open(ctx, c, false)
+}
+
+// OpenText enables the driver's single round-trip text path for scalar
+// parameters. Binary payloads still need native prepared statements.
+func OpenText(ctx context.Context, c config.MySQL) (*sqlx.DB, error) {
+	return open(ctx, c, true)
+}
+func open(ctx context.Context, c config.MySQL, text bool) (*sqlx.DB, error) {
 	d := driver.NewConfig()
+	d.InterpolateParams = text
+	if text {
+		d.Collation = "utf8mb4_general_ci"
+	}
 	d.Net = "tcp"
 	d.Addr = c.Addr
 	d.User = c.User
@@ -29,6 +42,9 @@ func Open(ctx context.Context, c config.MySQL) (*sqlx.DB, error) {
 	connector, err := driver.NewConnector(d)
 	if err != nil {
 		return nil, errors.New("mysql connector configuration failed")
+	}
+	if text {
+		connector = scalarConnector{connector}
 	}
 	db := sqlx.NewDb(sql.OpenDB(connector), "mysql")
 	db.SetMaxOpenConns(c.MaxOpen)

@@ -166,7 +166,7 @@ paths:
         in: query
         required: false
         schema:
-          const: NORMAL
+          enum: [NORMAL, SECKILL]
       - name: created_from
         in: query
         required: false
@@ -308,6 +308,7 @@ paths:
   /api/v1/orders/{order_no}/cancel:
     post:
       operationId: cancelOrder
+      x-implemented-task: TRD-006
       summary: cancelOrder
       security:
       - UserBearer: []
@@ -523,6 +524,7 @@ paths:
   /api/v1/orders/{order_no}/refunds:
     post:
       operationId: applyRefund
+      x-implemented-task: TRD-007
       summary: applyRefund
       security:
       - UserBearer: []
@@ -592,6 +594,7 @@ paths:
               $ref: '#/components/schemas/Apply'
     get:
       operationId: listRefunds
+      x-implemented-task: TRD-007
       summary: listRefunds
       security:
       - UserBearer: []
@@ -827,6 +830,7 @@ paths:
   /api/v1/refunds/{refund_no}:
     get:
       operationId: getRefund
+      x-implemented-task: TRD-007
       summary: getRefund
       security:
       - UserBearer: []
@@ -874,6 +878,7 @@ paths:
   /callbacks/v1/refunds/{channel}:
     post:
       operationId: notifyRefund
+      x-implemented-task: TRD-007
       summary: notifyRefund
       security:
       - MockSignature: []
@@ -925,6 +930,7 @@ paths:
   /admin/api/v1/mock/refunds/{refund_no}/trigger:
     post:
       operationId: triggerRefund
+      x-implemented-task: TRD-007
       summary: 仅显式启用的 local/test 环境
       security:
       - AdminBearer: []
@@ -1263,7 +1269,7 @@ paths:
         in: query
         required: false
         schema:
-          const: NORMAL
+          enum: [NORMAL, SECKILL]
       - name: created_from
         in: query
         required: false
@@ -1358,6 +1364,7 @@ paths:
   /admin/api/v1/orders/{order_no}/exceptions:
     get:
       operationId: adminExceptions
+      x-implemented-task: TRD-006
       summary: adminExceptions
       security:
       - AdminBearer: []
@@ -1422,6 +1429,7 @@ paths:
   /admin/api/v1/refunds:
     get:
       operationId: adminRefunds
+      x-implemented-task: TRD-007
       summary: adminRefunds
       security:
       - AdminBearer: []
@@ -1507,6 +1515,7 @@ paths:
   /admin/api/v1/refunds/{refund_no}/approve:
     post:
       operationId: approveRefund
+      x-implemented-task: TRD-007
       summary: approveRefund
       security:
       - AdminBearer: []
@@ -1578,6 +1587,7 @@ paths:
   /admin/api/v1/refunds/{refund_no}/reject:
     post:
       operationId: rejectRefund
+      x-implemented-task: TRD-007
       summary: rejectRefund
       security:
       - AdminBearer: []
@@ -1638,6 +1648,7 @@ paths:
   /admin/api/v1/refunds/{refund_no}/query:
     post:
       operationId: queryRefund
+      x-implemented-task: TRD-007
       summary: queryRefund
       security:
       - AdminBearer: []
@@ -1709,6 +1720,7 @@ paths:
   /admin/api/v1/refunds/{refund_no}/retry:
     post:
       operationId: retryRefund
+      x-implemented-task: TRD-007
       summary: retryRefund
       security:
       - AdminBearer: []
@@ -2149,7 +2161,7 @@ components:
         currency:
           const: CNY
         order_type:
-          const: NORMAL
+          enum: [NORMAL, SECKILL]
         paid_amount:
           type: integer
           minimum: 0
@@ -2262,7 +2274,7 @@ components:
         currency:
           const: CNY
         order_type:
-          const: NORMAL
+          enum: [NORMAL, SECKILL]
         paid_amount:
           type: integer
           minimum: 0

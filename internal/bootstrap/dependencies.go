@@ -27,7 +27,11 @@ func openDependencies(ctx context.Context, c config.Config) (*dependencies, erro
 	startup, cancel := context.WithTimeout(ctx, c.DependencyTimeout)
 	defer cancel()
 	if c.MySQL.Enabled {
-		db, err := mysqlplatform.Open(startup, c.MySQL)
+		open := mysqlplatform.Open
+		if c.Seckill.Admission {
+			open = mysqlplatform.OpenText
+		}
+		db, err := open(startup, c.MySQL)
 		if err != nil {
 			d.Close()
 			return nil, err

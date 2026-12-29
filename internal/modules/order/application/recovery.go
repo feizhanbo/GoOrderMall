@@ -54,6 +54,12 @@ func (s Recovery) Resume(ctx context.Context, no, trace string) (domain.Summary,
 	if e != nil || m.Status != "CREATING" {
 		return m.Summary, e
 	}
+	if m.Type == "SECKILL" {
+		return s.resumeSeckill(ctx, m, xs, trace)
+	}
+	if m.Type != "NORMAL" {
+		return m.Summary, domain.ErrUncertain
+	}
 	req := inv.ReserveRequest{BizType: inv.Normal, BizNo: no, UserID: m.UID}
 	for _, x := range xs {
 		req.Items = append(req.Items, inv.Line{SKU: x.SKU, Quantity: x.Quantity, Warehouse: inv.DefaultWarehouse})
@@ -80,6 +86,10 @@ func (s Recovery) Resume(ctx context.Context, no, trace string) (domain.Summary,
 			}
 		}
 	}
+	return s.complete(ctx, m, xs, res.No, failure, trace, 30*time.Minute)
+}
+func (s Recovery) complete(ctx context.Context, m db.Record, xs []domain.Snapshot, reservation, failure, trace string, duration time.Duration) (domain.Summary, error) {
+	no := m.No
 	t, e := s.DB.BeginTx(ctx, nil)
 	if e != nil {
 		return m.Summary, e
@@ -90,7 +100,12 @@ func (s Recovery) Resume(ctx context.Context, no, trace string) (domain.Summary,
 		return m.Summary, e
 	}
 	if status != "CREATING" {
-		return m.Summary, domain.ErrUncertain
+		// Another recovery or the original submit committed first.
+		if err := t.Rollback(); err != nil {
+			return m.Summary, err
+		}
+		current, _, err := s.Load(ctx, no)
+		return current.Summary, err
 	}
 	now := db.Now()
 	if failure != "" {
@@ -99,10 +114,15 @@ func (s Recovery) Resume(ctx context.Context, no, trace string) (domain.Summary,
 		e = db.One(t.ExecContext(ctx, "UPDATE order_main SET status=?,create_failure_code=?,version=version+1 WHERE id=? AND status='CREATING'", m.Status, failure, m.ID))
 	} else {
 		m.Status = "PENDING_PAYMENT"
-		m.Deadline = &contract.Timestamp{Time: now.Add(30 * time.Minute)}
-		e = db.One(t.ExecContext(ctx, "UPDATE order_main SET status=?,reservation_no=?,payment_deadline=?,version=version+1 WHERE id=? AND status='CREATING'", m.Status, res.No, m.Deadline.Time, m.ID))
+		m.Deadline = &contract.Timestamp{Time: now.Add(duration)}
+		e = db.One(t.ExecContext(ctx, "UPDATE order_main SET status=?,reservation_no=?,payment_deadline=?,version=version+1 WHERE id=? AND status='CREATING'", m.Status, reservation, m.Deadline.Time, m.ID))
 		if e == nil {
-			e = s.created(ctx, t, m, res.No, trace, now)
+			if m.Type == "SECKILL" {
+				e = db.One(t.ExecContext(ctx, "UPDATE order_seckill_link SET reservation_no=? WHERE order_no=? AND reservation_no IS NULL", reservation, no))
+			}
+			if e == nil {
+				e = s.created(ctx, t, m, reservation, trace, now)
+			}
 		}
 		if e == nil && xs[0].CartID != 0 {
 			e = s.Enqueue(ctx, t, db.Cleanup, no, trace, now)

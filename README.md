@@ -279,3 +279,17 @@ BAS-004 实测证据见 [管理员与可靠审计验收](docs/validation/BAS-004
 先迁移至 00012。沿用 TRD-004 的开关。API 和 Worker 均配置 ORDERSYS_PAYMENT_CALLBACK_KEY（至少 32 字节，独立于用户、管理员及风控密钥）和 ORDERSYS_PAYMENT_CALLBACK_URL（Worker 可达的 API 源地址，例如 http://127.0.0.1:8080，不含路径）。仅允许 local/test，密钥从本地私有配置注入，不提交到仓库。
 
 先启动 Worker 绑定两个队列，再启动 API。触发 MOCK 成功后，Worker 自动发送签名 HTTP 通知。查询支付单及订单状态，核对订单已支付和原库存预占已确认。投递失败检查 payment_mock_delivery；异常扣款检查 order_payment_review。关单、退款和真实渠道另行验收。
+
+### TRD-006 取消、超时与恢复
+
+先按 [迁移说明](migrations/README.md) 升级到 00013。复用订单、任务及支付配置，API 和 Worker 连接同一业务环境。Worker 绑定 ordersys.order.close.requested.v1 和 ordersys.order.closed.v1，后者暂留供后续订阅，需监控积压。
+
+本人 POST /api/v1/orders/{order_no}/cancel 带 UUID Idempotency-Key。202 后查询订单状态。SUPER_ADMIN 可通过 GET /admin/api/v1/orders/{order_no}/exceptions 查看异常与退款号。UNKNOWN 按原支付号查证，禁止手工释放。排查 order.close、release_phase、预占流水和 OPEN 异常。SYSTEM 单登记为 PENDING，实际退款执行和结果回写留至 TRD-007。
+
+### TRD-007 模拟退款
+
+先按 [迁移说明](migrations/README.md) 升级至 00014。沿用 TRD-005 的 local/test 显式 MOCK 开关、回调密钥和 API 源地址。先启动 Worker 绑定 ordersys.refund.succeeded.v1，再启动 API。订单退款申请、管理审核和模拟渠道操作见 [交易 OpenAPI](api/openapi/trade.yaml)。
+
+用户携带 UUID Idempotency-Key，POST /api/v1/orders/{order_no}/refunds，整单示例 `{"refund_type":"FULL","reason":"申请退清余款"}`。SUPER_ADMIN 在 /admin/api/v1/refunds 查询，按单号 approve 或 reject。审核通过后等待 Worker 登记尝试，再 POST /admin/api/v1/mock/refunds/{refund_no}/trigger，示例 `{"scenario":"SUCCESS","reason":"本地验收"}`。模拟渠道默认等待显式触发。用户 GET /api/v1/refunds/{refund_no} 查看进度。
+
+排障按原退款号核对 payment_refund、refund_attempt、order_refund、order_refund_receipt 与 payment_refund_delivery。关注 manual_at、CONFLICT、积压和投递失败。UNKNOWN 不换号重退，系统退款仅可在查证并排除故障后经受控 retry。

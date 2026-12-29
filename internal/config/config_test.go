@@ -14,6 +14,9 @@ func TestLoad(t *testing.T) {
 		wantErr          bool
 	}{
 		{name: "defaults", role: "api"},
+		{name: "production admission", role: "api", env: map[string]string{"ORDERSYS_ENV": "prod", "ORDERSYS_SECKILL_ADMISSION": "true", "ORDERSYS_SECKILL_ENABLED": "true"}, wantErr: true},
+		{name: "local admission", role: "worker", env: map[string]string{"ORDERSYS_SECKILL_ADMISSION": "true"}, wantErr: true},
+		{name: "admission missing activity", role: "api", env: map[string]string{"ORDERSYS_ENV": "test", "ORDERSYS_SECKILL_ADMISSION": "true"}, wantErr: true},
 		{name: "yaml and environment", role: "api", yaml: "env: test\nhttp:\n  addr: 127.0.0.1:9000\nlog:\n  level: debug\nshutdown_timeout: 2s\n", env: map[string]string{"ORDERSYS_HTTP_ADDR": "localhost:8081"}},
 		{name: "unknown field", role: "api", yaml: "typo: value\n", wantErr: true},
 		{name: "malformed YAML", role: "api", yaml: "env: [", wantErr: true},

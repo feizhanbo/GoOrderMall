@@ -1,0 +1,924 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "ActivityJob": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["activity_id", "version"],
+      "properties": {
+        "activity_id": {"type": "string", "pattern": "^[1-9][0-9]{0,19}$"},
+        "version": {"type": "string", "pattern": "^[1-9][0-9]{0,19}$"}
+      }
+    },
+    "Submit": {
+      "type": "object",
+      "properties": {
+        "sku_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "quantity": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 999
+        },
+        "address_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "session_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]{0,19}$"
+        }
+      },
+      "required": [
+        "sku_id",
+        "quantity",
+        "address_id",
+        "session_version"
+      ],
+      "additionalProperties": false
+    },
+    "Accepted": {
+      "type": "object",
+      "properties": {
+        "request_no": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "\\S"
+        },
+        "status": {
+          "const": "ACCEPTED"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "pattern": "\\S"
+        }
+      },
+      "required": [
+        "request_no",
+        "status",
+        "message"
+      ],
+      "additionalProperties": false
+    },
+    "Result": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "request_no": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "\\S"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "ACCEPTED",
+                "PROCESSING"
+              ]
+            },
+            "order_no": {
+              "const": null
+            },
+            "failure_code": {
+              "const": null
+            },
+            "failure_message": {
+              "const": null
+            },
+            "updated_at": {
+              "$ref": "common.json#/$defs/Timestamp"
+            }
+          },
+          "required": [
+            "request_no",
+            "status",
+            "order_no",
+            "failure_code",
+            "failure_message",
+            "updated_at"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "request_no": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "\\S"
+            },
+            "status": {
+              "const": "ORDER_CREATED"
+            },
+            "order_no": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "\\S"
+            },
+            "failure_code": {
+              "const": null
+            },
+            "failure_message": {
+              "const": null
+            },
+            "updated_at": {
+              "$ref": "common.json#/$defs/Timestamp"
+            }
+          },
+          "required": [
+            "request_no",
+            "status",
+            "order_no",
+            "failure_code",
+            "failure_message",
+            "updated_at"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "request_no": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "\\S"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "FAILED",
+                "COMPENSATED"
+              ]
+            },
+            "order_no": {
+              "const": null
+            },
+            "failure_code": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "\\S"
+            },
+            "failure_message": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "pattern": "\\S"
+            },
+            "updated_at": {
+              "$ref": "common.json#/$defs/Timestamp"
+            }
+          },
+          "required": [
+            "request_no",
+            "status",
+            "order_no",
+            "failure_code",
+            "failure_message",
+            "updated_at"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Activity": {
+      "type": "object",
+      "properties": {
+        "activity_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "activity_no": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "\\S"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "\\S"
+        },
+        "start_at": {
+          "$ref": "common.json#/$defs/Timestamp"
+        },
+        "end_at": {
+          "$ref": "common.json#/$defs/Timestamp"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "DRAFT",
+            "PENDING",
+            "OPEN",
+            "CLOSED",
+            "DISABLED"
+          ]
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]{0,19}$"
+        }
+      },
+      "required": [
+        "activity_id",
+        "activity_no",
+        "name",
+        "start_at",
+        "end_at",
+        "status",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "Activities": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Activity"
+          },
+          "minItems": 0
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 18446744073709551615
+        },
+        "page_size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "items",
+        "total",
+        "page",
+        "page_size"
+      ],
+      "additionalProperties": false
+    },
+    "ActivityDetail": {
+      "type": "object",
+      "properties": {
+        "activity_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "activity_no": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "\\S"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "\\S"
+        },
+        "start_at": {
+          "$ref": "common.json#/$defs/Timestamp"
+        },
+        "end_at": {
+          "$ref": "common.json#/$defs/Timestamp"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "DRAFT",
+            "PENDING",
+            "OPEN",
+            "CLOSED",
+            "DISABLED"
+          ]
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "sessions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Session"
+          },
+          "minItems": 0
+        }
+      },
+      "required": [
+        "activity_id",
+        "activity_no",
+        "name",
+        "start_at",
+        "end_at",
+        "status",
+        "version",
+        "sessions"
+      ],
+      "additionalProperties": false
+    },
+    "Session": {
+      "type": "object",
+      "properties": {
+        "session_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "activity_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "session_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "start_at": {
+          "$ref": "common.json#/$defs/Timestamp"
+        },
+        "end_at": {
+          "$ref": "common.json#/$defs/Timestamp"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "DRAFT",
+            "PENDING",
+            "OPEN",
+            "CLOSED",
+            "DISABLED"
+          ]
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "sku_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 20,
+                "pattern": "^[1-9][0-9]{0,19}$"
+              },
+              "seckill_price": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 18446744073709551615
+              },
+              "planned_quota": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 18446744073709551615
+              },
+              "per_user_limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4294967295
+              }
+            },
+            "required": [
+              "sku_id",
+              "seckill_price",
+              "planned_quota",
+              "per_user_limit"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "session_id",
+        "activity_id",
+        "session_version",
+        "start_at",
+        "end_at",
+        "status",
+        "items"
+      ],
+      "additionalProperties": false
+    },
+    "CreateActivity": {
+      "type": "object",
+      "properties": {
+        "activity_no": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "\\S"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "\\S"
+        },
+        "start_at": {
+          "$ref": "common.json#/$defs/Timestamp"
+        },
+        "end_at": {
+          "$ref": "common.json#/$defs/Timestamp"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "pattern": "\\S"
+        }
+      },
+      "required": [
+        "activity_no",
+        "name",
+        "start_at",
+        "end_at",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "EditActivity": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "\\S"
+        },
+        "start_at": {
+          "$ref": "common.json#/$defs/Timestamp"
+        },
+        "end_at": {
+          "$ref": "common.json#/$defs/Timestamp"
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "pattern": "\\S"
+        }
+      },
+      "required": [
+        "name",
+        "start_at",
+        "end_at",
+        "version",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "Action": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "pattern": "\\S"
+        }
+      },
+      "required": [
+        "version",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "CreateSession": {
+      "type": "object",
+      "properties": {
+        "activity_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "session_no": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "\\S"
+        },
+        "start_at": {
+          "$ref": "common.json#/$defs/Timestamp"
+        },
+        "end_at": {
+          "$ref": "common.json#/$defs/Timestamp"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "sku_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 20,
+                "pattern": "^[1-9][0-9]{0,19}$"
+              },
+              "seckill_price": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 18446744073709551615
+              },
+              "planned_quota": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 18446744073709551615
+              },
+              "per_user_limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4294967295
+              }
+            },
+            "required": [
+              "sku_id",
+              "seckill_price",
+              "planned_quota",
+              "per_user_limit"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "pattern": "\\S"
+        }
+      },
+      "required": [
+        "activity_id",
+        "session_no",
+        "start_at",
+        "end_at",
+        "items",
+        "version",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "PublishReceipt": {
+      "type": "object",
+      "properties": {
+        "activity_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "task_no": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "\\S"
+        },
+        "accepted": {
+          "const": true
+        }
+      },
+      "required": [
+        "activity_id",
+        "task_no",
+        "accepted"
+      ],
+      "additionalProperties": false
+    },
+    "Metrics": {
+      "type": "object",
+      "properties": {
+        "session_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "accepted": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        "processing": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        "order_created": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        "compensated": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        "pending": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        "as_of": {
+          "$ref": "common.json#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "session_id",
+        "accepted",
+        "processing",
+        "order_created",
+        "failed",
+        "compensated",
+        "pending",
+        "as_of"
+      ],
+      "additionalProperties": false
+    },
+    "Requests": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "session_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 20,
+                "pattern": "^[1-9][0-9]{0,19}$"
+              },
+              "user_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 20,
+                "pattern": "^[1-9][0-9]{0,19}$"
+              },
+              "sku_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 20,
+                "pattern": "^[1-9][0-9]{0,19}$"
+              },
+              "quantity": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 999
+              },
+              "result": {
+                "$ref": "#/$defs/Result"
+              }
+            },
+            "required": [
+              "session_id",
+              "user_id",
+              "sku_id",
+              "quantity",
+              "result"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 18446744073709551615
+        },
+        "page_size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "items",
+        "total",
+        "page",
+        "page_size"
+      ],
+      "additionalProperties": false
+    },
+    "CreateOrderCommand": {
+      "type": "object",
+      "properties": {
+        "request_no": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "\\S"
+        },
+        "session_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "session_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "user_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "sku_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "quantity": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 999
+        },
+        "sku_snapshot": {
+          "type": "object",
+          "properties": {
+            "product_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20,
+              "pattern": "^[1-9][0-9]{0,19}$"
+            },
+            "sku_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20,
+              "pattern": "^[1-9][0-9]{0,19}$"
+            },
+            "product_name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sku_name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "product_id",
+            "sku_id",
+            "product_name",
+            "sku_name",
+            "attributes"
+          ],
+          "additionalProperties": false
+        },
+        "address_snapshot": {
+          "type": "object",
+          "properties": {
+            "address_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20,
+              "pattern": "^[1-9][0-9]{0,19}$"
+            },
+            "recipient_name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "phone": {
+              "type": "string",
+              "minLength": 1
+            },
+            "province": {
+              "type": "string",
+              "minLength": 1
+            },
+            "city": {
+              "type": "string",
+              "minLength": 1
+            },
+            "district": {
+              "type": "string",
+              "minLength": 1
+            },
+            "detail": {
+              "type": "string",
+              "minLength": 1
+            },
+            "postal_code": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "address_id",
+            "recipient_name",
+            "phone",
+            "province",
+            "city",
+            "district",
+            "detail",
+            "postal_code"
+          ],
+          "additionalProperties": false
+        },
+        "unit_price": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 18446744073709551615
+        },
+        "currency": {
+          "const": "CNY"
+        },
+        "accepted_at": {
+          "$ref": "common.json#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "request_no",
+        "session_id",
+        "session_version",
+        "user_id",
+        "sku_id",
+        "quantity",
+        "sku_snapshot",
+        "address_snapshot",
+        "unit_price",
+        "currency",
+        "accepted_at"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

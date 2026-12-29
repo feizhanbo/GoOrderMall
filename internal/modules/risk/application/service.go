@@ -66,7 +66,7 @@ var accountPattern = regexp.MustCompile(`^[a-z][a-z0-9_]{3,31}$`)
 var identifierPattern = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,64}$`)
 
 func normalize(in api.Input) (api.Input, error) {
-	if (in.Realm != "USER" && in.Realm != "ADMIN") || (in.Scene != "REGISTER" && in.Scene != "LOGIN" && in.Scene != "REFRESH" && !(in.Scene == "ORDER_CREATE" && in.Realm == "USER" && in.UserID > 0)) || (in.Scene == "REGISTER" && in.Realm == "ADMIN") {
+	if (in.Realm != "USER" && in.Realm != "ADMIN") || (in.Scene != "REGISTER" && in.Scene != "LOGIN" && in.Scene != "REFRESH" && !(in.Scene == "SECKILL" && in.Realm == "USER" && in.UserID > 0 && in.SessionID > 0 && len(in.RequestKey) == 36) && !(in.Scene == "ORDER_CREATE" && in.Realm == "USER" && in.UserID > 0)) || (in.Scene == "REGISTER" && in.Realm == "ADMIN") {
 		return in, api.InvalidInput
 	}
 	ip, e := netip.ParseAddr(in.IP)

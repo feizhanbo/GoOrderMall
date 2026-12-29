@@ -7,6 +7,18 @@ local function remaining(key,window,limit)
  local first=redis.call('ZRANGE',key,0,0,'WITHSCORES')
  return math.max(1,tonumber(first[2])+window-now)
 end
+if ARGV[1]=='SECKILL' then
+ local ip=remaining(KEYS[1],10000,100)
+ local user=remaining(KEYS[2],10000,5)
+ if redis.call('ZSCORE',KEYS[2],ARGV[2]) then return {'',0} end
+ if ip>user then return {'SECKILL_IP',ip} end
+ if user>0 then return {'SECKILL_USER',user} end
+ for i=1,2 do
+  redis.call('ZADD',KEYS[i],now,ARGV[2])
+  redis.call('PEXPIRE',KEYS[i],10000)
+ end
+ return {'',0}
+end
 if ARGV[1]=='ORDER_CREATE' then
  local ip=remaining(KEYS[1],60000,60)
  local user=remaining(KEYS[2],60000,10)

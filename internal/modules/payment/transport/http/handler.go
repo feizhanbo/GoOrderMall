@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	admin "ordersys/internal/modules/admin/api"
+	audit "ordersys/internal/modules/audit/api"
 	"ordersys/internal/modules/payment/application"
 	"ordersys/internal/modules/payment/domain"
 	"ordersys/internal/modules/payment/mock"
@@ -191,6 +192,26 @@ func Register(u, a *gin.RouterGroup, s application.Service, auth admin.Service, 
 		v, e := s.List(ctx, uid, no, p, size)
 		respond(c, 200, v, e)
 	}
+	a.POST("/mock/refunds/:refund_no/trigger", func(c *gin.Context) {
+		ctx := c.Request.Context()
+		id := c.MustGet("admin_identity").(admin.Identity)
+		if e := auth.Authorize(ctx, id, "refund.manage"); e != nil {
+			respond(c, 0, nil, e)
+			return
+		}
+		key, x, e := body(c, true)
+		no := c.Param("refund_no")
+		if e != nil || strings.TrimSpace(no) == "" || len(no) > 64 || c.Request.URL.RawQuery != "" || strings.TrimSpace(x.Reason) == "" || utf8.RuneCountInString(x.Reason) > 500 {
+			respond(c, 0, nil, domain.Invalid)
+			return
+		}
+		op, fresh, e := ch.TriggerRefund(ctx, audit.RefundActor{ID: id.AdminID, Key: key, Trace: c.GetString("trace_id"), Request: c.GetString("request_id")}, no, x)
+		st := 200
+		if fresh {
+			st = 202
+		}
+		respond(c, st, op, e)
+	})
 	u.POST("/orders/:order_no/payments", handle)
 	u.GET("/orders/:order_no/payments", handle)
 	u.GET("/payments/:payment_no", handle)

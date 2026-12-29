@@ -3,6 +3,7 @@ package outbox
 import (
 	"context"
 	"errors"
+	"ordersys/internal/platform/tasks"
 	"ordersys/internal/shared/event"
 	"time"
 )
@@ -29,6 +30,28 @@ func (r Relay) Once(ctx context.Context) error {
 		return err
 	}
 	var failures error
+	// Only ordinary confirmed publications can be coalesced. Manual
+	// attempts, returns, nacks and ambiguous results keep per-row handling.
+	var confirmed []Claim
+	var traces []string
+	flush := func() {
+		if len(confirmed) == 0 {
+			return
+		}
+		err := r.Leases.finishPublished(ctx, confirmed)
+		status := "published"
+		if err != nil {
+			status = "lease_or_storage_error"
+			failures = errors.Join(failures, err)
+		}
+		if r.Log != nil {
+			for i, c := range confirmed {
+				r.Log(c.EventID, traces[i], status)
+			}
+		}
+		confirmed = confirmed[:0]
+		traces = traces[:0]
+	}
 	for _, claim := range claims {
 		record, readErr := Read(ctx, r.Leases.DB, r.Leases.Timeout, claim.EventID)
 		// A storage outage is not a permanent event error. Leave the lease for recovery.
@@ -43,11 +66,20 @@ func (r Relay) Once(ctx context.Context) error {
 			continue
 		}
 		publishErr := r.Publisher.Publish(ctx, record.RoutingKey, record.Envelope)
+		if publishErr == nil && !claim.Manual {
+			confirmed = append(confirmed, claim)
+			traces = append(traces, record.Envelope.TraceID)
+			if len(confirmed) == 16 {
+				flush()
+			}
+			continue
+		}
+		flush()
 		status := "published"
 		if publishErr != nil {
 			status = "retry"
 		}
-		finishErr := r.Leases.Finish(ctx, claim, publishErr == nil, false, r.RetryDelay, r.MaxAttempts, "publish_failed")
+		finishErr := r.Leases.Finish(ctx, claim, publishErr == nil, false, tasks.Backoff(claim.Retries+1, r.RetryDelay, maxDelay(r.RetryDelay)), r.MaxAttempts, "publish_failed")
 		if finishErr != nil {
 			status = "lease_or_storage_error"
 		}
@@ -56,5 +88,13 @@ func (r Relay) Once(ctx context.Context) error {
 		}
 		failures = errors.Join(failures, publishErr, finishErr)
 	}
+	flush()
 	return failures
+}
+
+func maxDelay(base time.Duration) time.Duration {
+	if base > time.Hour {
+		return base
+	}
+	return time.Hour
 }

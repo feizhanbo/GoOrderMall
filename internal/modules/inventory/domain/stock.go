@@ -30,7 +30,7 @@ func Balanced(s api.Stock) bool {
 
 // Move conserves stock using subtraction bounds, including a MinInt64 adjustment.
 func Move(s api.Stock, op string, delta int64) (api.Stock, error) {
-	if !Balanced(s) || delta == 0 || (op != Adjust && (delta < 1 || delta > 999)) {
+	if !Balanced(s) || delta == 0 || (op != Adjust && (delta < 1 || (delta > 999 && op != LockStock && op != UnlockStock))) {
 		return s, api.ErrInvalid
 	}
 	n := uint64(delta)
@@ -49,6 +49,22 @@ func Move(s api.Stock, op string, delta int64) (api.Stock, error) {
 			}
 			s.Total += n
 			s.Available += n
+		}
+	case LockStock:
+		if s.Available < n {
+			return s, api.ErrInsufficient
+		}
+		s.Available -= n
+		s.Locked += n
+	case UnlockStock, SellStock:
+		if s.Locked < n {
+			return s, api.ErrInsufficient
+		}
+		s.Locked -= n
+		if op == UnlockStock {
+			s.Available += n
+		} else {
+			s.Sold += n
 		}
 	case Reserve:
 		if s.Available < n {

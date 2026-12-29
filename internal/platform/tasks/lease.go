@@ -17,12 +17,12 @@ func (s Store) ClaimOne(ctx context.Context, kind, owner string, lease time.Dura
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.Timeout)
 	defer cancel()
-	tx, err := s.DB.BeginTx(ctx, nil)
+	tx, err := s.DB.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
 		return nil, err
 	}
 	defer tx.Rollback()
-	t, err := scan(tx.QueryRowContext(ctx, `SELECT `+taskColumns+` FROM worker_tasks WHERE task_type=BINARY ? AND ((status IN ('PENDING','RETRY_WAIT') AND next_run_at<=UTC_TIMESTAMP(3)) OR (status='RUNNING' AND locked_until<=UTC_TIMESTAMP(3))) ORDER BY next_run_at,id LIMIT 1 FOR UPDATE SKIP LOCKED`, kind))
+	t, err := scan(tx.QueryRowContext(ctx, `SELECT `+taskColumns+` FROM worker_tasks WHERE task_type=? AND task_type=BINARY ? AND ((status IN ('PENDING','RETRY_WAIT') AND next_run_at<=UTC_TIMESTAMP(3)) OR (status='RUNNING' AND locked_until<=UTC_TIMESTAMP(3))) ORDER BY next_run_at,id LIMIT 1 FOR UPDATE SKIP LOCKED`, kind, kind))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -93,7 +93,7 @@ func (s Store) Finish(ctx context.Context, t Task, success, retry bool, delay ti
 			state = RetryWait
 		}
 		switch category {
-		case "timeout", "panic", "permanent", "retryable":
+		case "uncertain", "timeout", "panic", "permanent", "retryable":
 			last = category
 		default:
 			last = "unclassified"

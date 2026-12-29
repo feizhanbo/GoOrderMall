@@ -62,14 +62,20 @@ func invoke(ctx context.Context, h Handler, t Task) (err error) {
 
 type panicFailure struct{}
 
-func (panicFailure) Error() string { return "task handler panicked" }
-func classify(err error) (bool, string) {
+func (panicFailure) Error() string      { return "task handler panicked" }
+func IsPermanent(err error) bool        { var p permanent; return errors.As(err, &p) }
+func classify(err error) (bool, string) { return Classify(err) }
+func Classify(err error) (bool, string) {
 	if err == nil {
 		return false, ""
 	}
 	var p panicFailure
 	if errors.As(err, &p) {
 		return false, "panic"
+	}
+	var unknown uncertain
+	if errors.As(err, &unknown) {
+		return true, "uncertain"
 	}
 	var terminal permanent
 	if errors.As(err, &terminal) {
@@ -84,3 +90,8 @@ func classify(err error) (bool, string) {
 	}
 	return false, "unclassified"
 }
+
+// Uncertain permits automated fact checks but never an operator override.
+type uncertain struct{ error }
+
+func Uncertain(err error) error { return uncertain{err} }

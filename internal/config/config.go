@@ -15,6 +15,11 @@ import (
 )
 
 type Config struct {
+	Seckill struct {
+		Consume   bool `yaml:"consume"`
+		Admission bool `yaml:"admission"`
+		Enabled   bool `yaml:"enabled"`
+	} `yaml:"seckill"`
 	Payment struct {
 		CallbackKey string `yaml:"callback_key"`
 		CallbackURL string `yaml:"callback_url"`
@@ -100,7 +105,7 @@ func load(path, service string, lookup func(string) (string, bool)) (Config, err
 			}
 		}
 	}
-	for key, dst := range map[string]*bool{"ORDERSYS_PAYMENT_MOCK_ENABLED": &c.Payment.MockEnabled, "ORDERSYS_ORDER_ENABLED": &c.Order.Enabled, "ORDERSYS_INVENTORY_ENABLED": &c.Inventory.Enabled, "ORDERSYS_CART_ENABLED": &c.Cart.Enabled, "ORDERSYS_PRODUCT_ENABLED": &c.Product.Enabled, "ORDERSYS_ADMIN_ENABLED": &c.Admin.Enabled, "ORDERSYS_AUDIT_CONSUMER_ENABLED": &c.Audit.ConsumerEnabled} {
+	for key, dst := range map[string]*bool{"ORDERSYS_SECKILL_CONSUME": &c.Seckill.Consume, "ORDERSYS_SECKILL_ADMISSION": &c.Seckill.Admission, "ORDERSYS_SECKILL_ENABLED": &c.Seckill.Enabled, "ORDERSYS_PAYMENT_MOCK_ENABLED": &c.Payment.MockEnabled, "ORDERSYS_ORDER_ENABLED": &c.Order.Enabled, "ORDERSYS_INVENTORY_ENABLED": &c.Inventory.Enabled, "ORDERSYS_CART_ENABLED": &c.Cart.Enabled, "ORDERSYS_PRODUCT_ENABLED": &c.Product.Enabled, "ORDERSYS_ADMIN_ENABLED": &c.Admin.Enabled, "ORDERSYS_AUDIT_CONSUMER_ENABLED": &c.Audit.ConsumerEnabled} {
 		if v, ok := lookup(key); ok {
 			b, e := strconv.ParseBool(v)
 			if e != nil {
@@ -159,6 +164,15 @@ func (c Config) Validate(service string) error {
 		if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path != "" || (u.Scheme != "http" && u.Scheme != "https") || len(strings.TrimSpace(key)) < 32 || key == c.Admin.SigningKey || key == c.Auth.SigningKey || key == c.Risk.HashKey || c.Audit.Queue == "ordersys.order.paid.v1" {
 			return fmt.Errorf("mock payment requires API origin, independent queue and callback key")
 		}
+	}
+	if c.Seckill.Consume && (!c.Seckill.Admission || !c.Order.Enabled || !c.Payment.MockEnabled) {
+		return fmt.Errorf("seckill consumer requires test admission, order and mock payment")
+	}
+	if c.Seckill.Admission && (!c.Seckill.Enabled || c.Env != "test") {
+		return fmt.Errorf("seckill admission requires enabled seckill in test")
+	}
+	if c.Seckill.Enabled && (!c.Inventory.Enabled || !c.Product.Enabled || service == "api" && (!c.Auth.Enabled || !c.Admin.Enabled) || service == "worker" && !c.Tasks.Enabled) {
+		return fmt.Errorf("seckill requires inventory, product, authenticated API and worker tasks")
 	}
 	if c.Order.Enabled && (!c.Inventory.Enabled || service == "api" && !c.Cart.Enabled || service == "worker" && (!c.Tasks.Enabled || c.Audit.Queue == "ordersys.order.created.v1")) {
 		return fmt.Errorf("order requires inventory, API cart and worker tasks with independent queues")

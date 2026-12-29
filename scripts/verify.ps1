@@ -16,6 +16,8 @@ try {
  if($LASTEXITCODE -ne 0){throw 'Wire fixture generation failed'}
  python scripts/check_contracts.py .cache/fnd003-wire.txt
  if($LASTEXITCODE -ne 0){throw 'Contract validation failed'}
+ python scripts/check_seckill_contracts.py
+ if($LASTEXITCODE -ne 0){throw 'Seckill contract checks failed'}
  python scripts/check_trade_contracts.py
  if($LASTEXITCODE -ne 0){throw 'Trade contract checks failed'}
  python scripts/check_infra_config.py
@@ -27,6 +29,16 @@ try {
   $previousUserFixtures=$env:ORDERSYS_USER_FIXTURES
   $previousAddressFixtures=$env:ORDERSYS_ADDRESS_FIXTURES
   $env:ORDERSYS_ADDRESS_FIXTURES=Join-Path $taskRoot '.cache/bas003-wire.json'
+  $previousSeckillOrderFixtures=$env:ORDERSYS_SECKILL_ORDER_FIXTURES
+  $env:ORDERSYS_SECKILL_ORDER_FIXTURES=Join-Path $taskRoot '.cache/sec007-wire.json'
+  $previousAdmissionFixtures=$env:ORDERSYS_ADMISSION_FIXTURES
+  $env:ORDERSYS_ADMISSION_FIXTURES=Join-Path $taskRoot '.cache/sec004-wire.json'
+  $previousActivityFixtures=$env:ORDERSYS_ACTIVITY_FIXTURES
+  $env:ORDERSYS_ACTIVITY_FIXTURES=Join-Path $taskRoot '.cache/sec002-wire.json'
+  $previousRefundFixtures=$env:ORDERSYS_REFUND_FIXTURES
+  $env:ORDERSYS_REFUND_FIXTURES=Join-Path $taskRoot '.cache/trd007-wire.json'
+  $previousCloseFixtures=$env:ORDERSYS_CLOSE_FIXTURES
+  $env:ORDERSYS_CLOSE_FIXTURES=Join-Path $taskRoot '.cache/trd006-wire.json'
   $previousCallbackFixtures=$env:ORDERSYS_CALLBACK_FIXTURES
   $env:ORDERSYS_CALLBACK_FIXTURES=Join-Path $taskRoot '.cache/trd005-wire.json'
   $previousPaymentFixtures=$env:ORDERSYS_PAYMENT_FIXTURES
@@ -45,6 +57,8 @@ try {
   try {
   & "$PSScriptRoot/go.ps1" test -tags integration -count=1 -v ./test/integration
   if($LASTEXITCODE -ne 0){throw 'Real integration checks failed'}
+  python scripts/check_seckill_contracts.py $env:ORDERSYS_ACTIVITY_FIXTURES $env:ORDERSYS_ADMISSION_FIXTURES $env:ORDERSYS_SECKILL_ORDER_FIXTURES
+  if($LASTEXITCODE -ne 0){throw 'Activity contract checks failed'}
   python scripts/check_user_contracts.py $userFixtures $env:ORDERSYS_ADDRESS_FIXTURES
   if($LASTEXITCODE -ne 0){throw 'User HTTP contract checks failed'}
   python scripts/check_admin_contracts.py $env:ORDERSYS_ADMIN_FIXTURES
@@ -61,6 +75,10 @@ try {
   if($LASTEXITCODE -ne 0){throw 'Payment contract checks failed'}
   python scripts/check_callback_contracts.py $env:ORDERSYS_CALLBACK_FIXTURES
   if($LASTEXITCODE -ne 0){throw 'Payment callback checks failed'}
-  } finally { $env:ORDERSYS_CALLBACK_FIXTURES=$previousCallbackFixtures; $env:ORDERSYS_PAYMENT_FIXTURES=$previousPaymentFixtures; $env:ORDERSYS_ORDER_FIXTURES=$previousOrderFixtures; $env:ORDERSYS_INVENTORY_FIXTURES=$previousInventoryFixtures; $env:ORDERSYS_CART_FIXTURES=$previousCartFixtures; $env:ORDERSYS_PRODUCT_FIXTURES=$previousProductFixtures; $env:ORDERSYS_ADDRESS_FIXTURES=$previousAddressFixtures; $env:ORDERSYS_USER_FIXTURES=$previousUserFixtures; $env:ORDERSYS_ADMIN_FIXTURES=$previousAdminFixtures }
+  python scripts/check_close_contracts.py $env:ORDERSYS_CLOSE_FIXTURES
+  if($LASTEXITCODE -ne 0){throw 'Close contract checks failed'}
+  python scripts/check_refund_contracts.py $env:ORDERSYS_REFUND_FIXTURES
+  if($LASTEXITCODE -ne 0){throw 'Refund contract checks failed'}
+  } finally { $env:ORDERSYS_SECKILL_ORDER_FIXTURES=$previousSeckillOrderFixtures; $env:ORDERSYS_ADMISSION_FIXTURES=$previousAdmissionFixtures; $env:ORDERSYS_ACTIVITY_FIXTURES=$previousActivityFixtures; $env:ORDERSYS_REFUND_FIXTURES=$previousRefundFixtures; $env:ORDERSYS_CLOSE_FIXTURES=$previousCloseFixtures; $env:ORDERSYS_CALLBACK_FIXTURES=$previousCallbackFixtures; $env:ORDERSYS_PAYMENT_FIXTURES=$previousPaymentFixtures; $env:ORDERSYS_ORDER_FIXTURES=$previousOrderFixtures; $env:ORDERSYS_INVENTORY_FIXTURES=$previousInventoryFixtures; $env:ORDERSYS_CART_FIXTURES=$previousCartFixtures; $env:ORDERSYS_PRODUCT_FIXTURES=$previousProductFixtures; $env:ORDERSYS_ADDRESS_FIXTURES=$previousAddressFixtures; $env:ORDERSYS_USER_FIXTURES=$previousUserFixtures; $env:ORDERSYS_ADMIN_FIXTURES=$previousAdminFixtures }
  }else{Write-Output 'Integration not requested; this run is NOT full FND-003 acceptance.'}
 }finally{Pop-Location}

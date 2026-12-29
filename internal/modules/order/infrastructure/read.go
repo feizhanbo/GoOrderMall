@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-const columns = "id,user_id,order_no,status,created_at,payment_deadline,paid_at,refund_deadline,COALESCE(create_failure_code,''),goods_amount,payable_amount,currency_code,order_type,paid_amount,refunded_amount,refunding_amount"
+const columns = "id,user_id,order_no,status,created_at,closed_at,COALESCE((SELECT r.status FROM order_refund r WHERE r.order_no=order_main.order_no AND (r.refund_kind='USER' OR order_main.status IN ('CLOSING','CLOSED')) ORDER BY r.created_at DESC,r.refund_no DESC LIMIT 1),IF(EXISTS(SELECT 1 FROM order_payment_exception x WHERE x.order_no=order_main.order_no AND x.status='REFUND_CREATED' AND order_main.status IN ('CLOSING','CLOSED')),'PENDING','')),payment_deadline,paid_at,refund_deadline,COALESCE(create_failure_code,''),goods_amount,payable_amount,currency_code,order_type,paid_amount,refunded_amount,refunding_amount"
 
 type Record struct {
 	domain.Summary
@@ -21,9 +21,12 @@ type scanner interface{ Scan(...any) error }
 
 func scan(row scanner, extras ...any) (Record, error) {
 	var m Record
-	var at, paid, refund sql.NullTime
-	args := []any{&m.ID, &m.UID, &m.No, &m.Status, &m.Created.Time, &at, &paid, &refund, &m.Failure, &m.Goods, &m.Payable, &m.Currency, &m.Type, &m.Paid, &m.Refunded, &m.Refunding}
+	var closed, at, paid, refund sql.NullTime
+	args := []any{&m.ID, &m.UID, &m.No, &m.Status, &m.Created.Time, &closed, &m.RefundStatus, &at, &paid, &refund, &m.Failure, &m.Goods, &m.Payable, &m.Currency, &m.Type, &m.Paid, &m.Refunded, &m.Refunding}
 	e := row.Scan(append(args, extras...)...)
+	if closed.Valid {
+		m.Closed = &contract.Timestamp{Time: closed.Time}
+	}
 	if paid.Valid {
 		m.PaidAt = &contract.Timestamp{Time: paid.Time}
 	}
@@ -105,8 +108,12 @@ func (s Store) List(ctx context.Context, uid uint64, f domain.Filter) (any, erro
 	ctx, c := context.WithTimeout(ctx, s.Timeout)
 	defer c()
 	p := contract.Page[domain.Summary]{Page: f.Page, PageSize: f.Size, Items: []domain.Summary{}}
-	where := " FROM order_main WHERE user_id=? AND order_type='NORMAL'"
+	where := " FROM order_main WHERE user_id=? AND order_type IN ('NORMAL','SECKILL')"
 	args := []any{uid}
+	if f.Type != "" {
+		where += " AND order_type=?"
+		args = append(args, f.Type)
+	}
 	if f.Status != "" {
 		where += " AND status=?"
 		args = append(args, f.Status)

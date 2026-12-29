@@ -25,14 +25,17 @@ func (d Delivery) send(ctx context.Context, x Notice) (bool, bool) {
 	if e != nil {
 		return false, false
 	}
-	req, e := http.NewRequestWithContext(ctx, "POST", d.Origin+domain.Path, bytes.NewReader(b))
+	return d.post(ctx, domain.Path, b)
+}
+func (d Delivery) post(ctx context.Context, path string, b []byte) (bool, bool) {
+	req, e := http.NewRequestWithContext(ctx, "POST", d.Origin+path, bytes.NewReader(b))
 	if e != nil {
 		return false, false
 	}
 	stamp := domain.Now().Format("2006-01-02T15:04:05.000Z")
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Mock-Timestamp", stamp)
-	req.Header.Set("X-Mock-Signature", domain.Sign(d.Key, stamp, b))
+	req.Header.Set("X-Mock-Signature", domain.SignPath(d.Key, stamp, path, b))
 	client := http.Client{Timeout: d.Timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, e := client.Do(req)
 	if e != nil {

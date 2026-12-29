@@ -1,0 +1,7 @@
+{
+  "category": {"category_code":"A","parent_id":null,"name":"root","reason":"create"},
+  "product": {"name":"tea","images":["https://a.test/1"],"reason":"create"},
+  "first": {"sku_code":"A","sku_name":"small","sale_price":100,"market_price":0,"currency":"CNY","attributes":{"color":"red"},"reason":"create"},
+  "last": {"sku_code":"B","sku_name":"large","sale_price":200,"market_price":0,"currency":"CNY","attributes":{"color":"blue"},"reason":"create"},
+  "address": {"recipient_name":"张三","phone":"000123","province":"浙江","city":"杭州","district":"西湖","detail":"测试街1号","postal_code":"001200","is_default":false}
+}

@@ -44,10 +44,13 @@ func (l lostReserve) Reserve(ctx context.Context, r inv.ReserveRequest) (inv.Res
 	return inv.Reservation{}, context.DeadlineExceeded
 }
 func orderSetup(t *testing.T) (*catalog, *userFixture, order.Service, string) {
+	return orderSetupWithAuthTimeout(t, 10*time.Second)
+}
+func orderSetupWithAuthTimeout(t *testing.T, authTimeout time.Duration) (*catalog, *userFixture, order.Service, string) {
 	p, c := cartStore(t)
 	ctx := context.Background()
 	key := []byte(strings.Repeat("u", 32))
-	u, e := user.New(ctx, p.db.DB, key, p.svc, 10*time.Second)
+	u, e := user.New(ctx, p.db.DB, key, p.svc, authTimeout)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -424,6 +427,11 @@ func TestOrderAnchorAtomicity(t *testing.T) {
 	invCount(t, p.riskFixture, "inventory_reservation", 1)
 	invCount(t, p.riskFixture, "order_item", 2)
 	invCount(t, p.riskFixture, "outbox_events WHERE event_type='OrderCreated'", 1)
+	for _, query := range []string{"UPDATE order_item SET sku_no=NULL", "UPDATE order_item SET spu_no=NULL", "INSERT INTO order_item(order_id,spu_id,sku_id,spu_no,sku_no,product_name_snapshot,sku_name_snapshot,unit_price,quantity,goods_amount,payable_amount) SELECT order_id,spu_id,99,NULL,sku_no,product_name_snapshot,sku_name_snapshot,unit_price,1,goods_amount,payable_amount FROM order_item LIMIT 1"} {
+		if _, err := p.db.ExecContext(ctx, query); err == nil || !strings.Contains(err.Error(), "missing order item codes") {
+			t.Fatal("missing normal item code guard", err)
+		}
+	}
 	for _, query := range []string{"UPDATE order_item SET quantity=0", "INSERT INTO order_item(order_id,spu_id,sku_id,spu_no,sku_no,product_name_snapshot,sku_name_snapshot,unit_price,quantity,goods_amount,payable_amount) SELECT order_id,spu_id,3,spu_no,sku_no,product_name_snapshot,sku_name_snapshot,unit_price,0,goods_amount,payable_amount FROM order_item LIMIT 1"} {
 		if _, err := p.db.ExecContext(ctx, query); err == nil || !strings.Contains(err.Error(), "chk_order_item_quantity") {
 			t.Fatal("missing order quantity trigger", err)

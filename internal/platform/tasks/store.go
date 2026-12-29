@@ -114,6 +114,15 @@ func (w *Writer) Enqueue(ctx context.Context, r Request) (Task, bool, error) {
 	if n != 0 && n != 1 {
 		return Task{}, false, ErrConflict
 	}
+	// Fresh inserts already have a verified identity and content. Conflicts
+	// still require comparing the stored fingerprint under lock.
+	if n == 1 {
+		id, e := res.LastInsertId()
+		if e != nil || id <= 0 {
+			return Task{}, false, ErrConflict
+		}
+		return Task{ID: uint64(id), No: r.No, Key: r.Key, Type: r.Type, BizKey: r.BizKey, Payload: append(json.RawMessage(nil), r.Payload...), TraceID: r.TraceID, Status: Pending, MaxAttempts: r.MaxAttempts, NextRunAt: r.NextRunAt.UTC().Truncate(time.Millisecond)}, true, nil
+	}
 	t, err := scan(w.tx.QueryRowContext(ctx, `SELECT `+taskColumns+` FROM worker_tasks WHERE task_key=? FOR UPDATE`, []byte(r.Key)))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Task{}, false, ErrConflict
@@ -159,4 +168,39 @@ func (s Store) ReadByNo(ctx context.Context, no string) (Task, error) {
 	ctx, cancel := context.WithTimeout(ctx, s.Timeout)
 	defer cancel()
 	return scan(s.DB.QueryRowContext(ctx, `SELECT `+taskColumns+` FROM worker_tasks WHERE task_no=?`, no))
+}
+
+// Capture counts the original delivery as attempt one. The task and its
+// initial failure are invisible until the same transaction commits.
+func (s Store) Capture(ctx context.Context, r Request, retry bool, category string) error {
+	ctx, cancel := context.WithTimeout(ctx, s.Timeout)
+	defer cancel()
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	w, err := Bind(tx, s.Timeout)
+	if err != nil {
+		return err
+	}
+	t, fresh, err := w.Enqueue(ctx, r)
+	if err != nil {
+		return err
+	}
+	if fresh {
+		state := Failed
+		if retry && r.MaxAttempts > 1 {
+			state = RetryWait
+		}
+		switch category {
+		case "invalid_event", "permanent", "retryable", "timeout", "uncertain":
+		default:
+			category = "unclassified"
+		}
+		if err = affected(tx.ExecContext(ctx, "UPDATE worker_tasks SET attempts=1,status=?,last_error=? WHERE id=? AND status='PENDING'", state, category, t.ID)); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }

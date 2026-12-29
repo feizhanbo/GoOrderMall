@@ -14,6 +14,9 @@ import (
 )
 
 type Store struct {
+	RefundLog interface {
+		Log(string, string, map[string]any)
+	}
 	DB      *sql.DB
 	Timeout time.Duration
 	Env     string
@@ -22,7 +25,7 @@ type Store struct {
 func (s Store) Check(ctx context.Context) error {
 	ctx, c := context.WithTimeout(ctx, s.Timeout)
 	defer c()
-	for _, q := range []string{readSQL, "SELECT callback_fingerprint FROM payment_callback_log", "SELECT reason FROM payment_callback_conflict", "SELECT operation_no FROM payment_mock_delivery", "SELECT request_digest FROM payment_key", "SELECT channel_trade_no FROM payment_trade", "SELECT scenario FROM payment_mock_channel", "SELECT request_digest FROM payment_mock_operation", "SELECT manual_at,check_until FROM payment_order"} {
+	for _, q := range []string{readSQL, "SELECT source_trade_id,active_request FROM payment_refund", "SELECT attempt_no FROM refund_attempt", "SELECT request_no FROM payment_mock_refund", "SELECT notice FROM payment_refund_delivery", "SELECT action FROM payment_refund_operation", "SELECT callback_fingerprint FROM payment_callback_log", "SELECT reason FROM payment_callback_conflict", "SELECT operation_no FROM payment_mock_delivery", "SELECT request_digest FROM payment_key", "SELECT channel_trade_no FROM payment_trade", "SELECT scenario FROM payment_mock_channel", "SELECT request_digest FROM payment_mock_operation", "SELECT manual_at,check_until FROM payment_order"} {
 		rows, e := s.DB.QueryContext(ctx, q+" LIMIT 0")
 		if e != nil {
 			return e
@@ -193,6 +196,7 @@ func (s Store) Seal(ctx context.Context, no string) (r domain.Record, e error) {
 			return nil
 		}
 		r, err = scan(t.QueryRowContext(ctx, readSQL+" WHERE p.payment_no=?", g.active))
+		r.Closing = g.closing // prior gate state for the close orchestrator
 		return err
 	})
 	return

@@ -191,7 +191,7 @@ func changed(r sql.Result, e error) error {
 	return nil
 }
 func (t *transaction) Permission(id uint64, permission string) (bool, error) {
-	if permission == "mock.payment.trigger" {
+	if permission == "seckill.manage" || permission == "tasks.manage" || permission == "mock.payment.trigger" || permission == "order.exceptions.read" || permission == "refund.manage" {
 		var allowed bool
 		err := t.tx.QueryRowContext(t.ctx, "SELECT EXISTS(SELECT 1 FROM admin_account_role WHERE admin_id=? AND role_code='SUPER_ADMIN')", id).Scan(&allowed)
 		return allowed, storage(err)

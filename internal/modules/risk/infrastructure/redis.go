@@ -44,6 +44,11 @@ func result(v interface{}, e error) (string, time.Duration, error) {
 }
 func (c Counter) Check(ctx context.Context, in api.Input, h application.Subjects, id string) (string, time.Duration, error) {
 	keys := c.keys(h, id)
+	if in.Scene == "SECKILL" {
+		prefix := fmt.Sprintf("%sseckill:{%d}:", c.Prefix, in.SessionID)
+		keys = []string{prefix + "ip:" + h.IP, fmt.Sprintf("%suser:%d", prefix, in.UserID)}
+		id = fmt.Sprintf("%d:%s", in.UserID, in.RequestKey)
+	}
 	if in.Scene == "ORDER_CREATE" {
 		keys = []string{c.Prefix + "order:ip:" + h.IP, fmt.Sprintf("%sorder:user:%d", c.Prefix, h.UserID)}
 	}

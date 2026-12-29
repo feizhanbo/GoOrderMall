@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	admin "ordersys/internal/modules/admin/api"
 	"ordersys/internal/modules/order/application"
 	"ordersys/internal/modules/order/domain"
 	risk "ordersys/internal/modules/risk/api"
@@ -32,7 +33,14 @@ func Register(g *gin.RouterGroup, s application.Service, ip *clientip.Resolver) 
 		var e error
 		status := 200
 		raw := c.Request.URL.RawQuery
-		if c.Request.Method == http.MethodPost {
+		if strings.HasSuffix(c.FullPath(), "/cancel") {
+			key, reason, err := cancellation(c)
+			if err != nil {
+				fail(c, err)
+				return
+			}
+			data, status, e = s.Cancel(ctx, uid, c.Param("order_no"), key, reason, c.GetString("trace_id"))
+		} else if c.Request.Method == http.MethodPost {
 			create := c.FullPath() == "/api/v1/orders"
 			if raw != "" || c.ContentType() != "application/json" {
 				fail(c, domain.Invalid)
@@ -80,15 +88,19 @@ func Register(g *gin.RouterGroup, s application.Service, ip *clientip.Resolver) 
 	}
 	g.POST("/cart/checkout-preview", handle)
 	g.POST("/orders", handle)
+	g.POST("/orders/:order_no/cancel", handle)
 	g.GET("/orders", handle)
 	g.GET("/orders/:order_no", handle)
 	g.GET("/orders/:order_no/status", handle)
 }
 func fail(c *gin.Context, e error) {
+	var a *admin.Fault
 	var f *domain.Fault
 	var u *user.Fault
 	code := "SYSTEM_BUSY"
-	if errors.As(e, &f) {
+	if errors.As(e, &a) {
+		code = a.Code
+	} else if errors.As(e, &f) {
 		code = f.Code
 	} else if errors.As(e, &u) && u.Code == "RESOURCE_NOT_FOUND" {
 		code = u.Code
@@ -97,6 +109,15 @@ func fail(c *gin.Context, e error) {
 	}
 	status, b := contract.ErrorResponse(contract.CommonError(code), c.GetString("request_id"), time.Now().UTC())
 	switch code {
+	case "REFUND_IN_PROGRESS", "REFUND_EXPIRED":
+		status = 409
+		b.Message = "退款处理中或申请期限已过"
+	case "REFUND_AMOUNT_EXCEEDED":
+		status = 422
+		b.Message = "超出可退金额或件数"
+	case "ORDER_STATUS_CONFLICT":
+		status = 409
+		b.Message = "当前状态不允许取消"
 	case "RISK_REJECTED":
 		status = 403
 		b.Message = "风控拒绝"
@@ -133,7 +154,8 @@ func filter(raw string) (domain.Filter, error) {
 		case "page_size":
 			f.Size = domain.ID(x)
 		case "order_type":
-			if x != "NORMAL" {
+			f.Type = x
+			if x != "NORMAL" && x != "SECKILL" {
 				return f, domain.Invalid
 			}
 		case "status":

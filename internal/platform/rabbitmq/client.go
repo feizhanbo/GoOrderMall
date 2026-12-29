@@ -56,6 +56,30 @@ func (c Client) session(ctx context.Context) (*amqp.Connection, *amqp.Channel, f
 	return conn, ch, cleanup, nil
 }
 func (c Client) Publish(ctx context.Context, key string, e event.Envelope) error {
+	batch := c.NewBatch()
+	defer batch.Close()
+	return batch.Publish(ctx, key, e)
+}
+
+// Batch is scoped to one serial relay iteration. Only one confirmation
+// can be outstanding. Never reuse a channel after a failed publication.
+type Batch struct {
+	client       Client
+	ch           *amqp.Channel
+	closeSession func()
+	returns      <-chan amqp.Return
+	confirms     <-chan amqp.Confirmation
+}
+
+func (c Client) NewBatch() *Batch { return &Batch{client: c} }
+func (b *Batch) Close() {
+	if b.closeSession != nil {
+		b.closeSession()
+		b.closeSession = nil
+		b.ch = nil
+	}
+}
+func (b *Batch) Publish(ctx context.Context, key string, e event.Envelope) (result error) {
 	if err := e.Validate(); err != nil {
 		return err
 	}
@@ -63,19 +87,29 @@ func (c Client) Publish(ctx context.Context, key string, e event.Envelope) error
 	if err != nil {
 		return err
 	}
-	_, ch, closeSession, err := c.session(ctx)
-	if err != nil {
-		return err
+
+	defer func() {
+		if result != nil {
+			b.Close()
+		}
+	}()
+	c := b.client
+	if b.ch == nil {
+		_, ch, closeSession, err := c.session(ctx)
+		if err != nil {
+			return err
+		}
+		b.ch, b.closeSession = ch, closeSession
+		if err = ch.ExchangeDeclare(c.Exchange, "topic", true, false, false, false, nil); err != nil {
+			return ErrUnavailable
+		}
+		if err = ch.Confirm(false); err != nil {
+			return ErrUnavailable
+		}
+		b.returns = ch.NotifyReturn(make(chan amqp.Return, 1))
+		b.confirms = ch.NotifyPublish(make(chan amqp.Confirmation, 1))
 	}
-	defer closeSession()
-	if err = ch.ExchangeDeclare(c.Exchange, "topic", true, false, false, false, nil); err != nil {
-		return ErrUnavailable
-	}
-	if err = ch.Confirm(false); err != nil {
-		return ErrUnavailable
-	}
-	returns := ch.NotifyReturn(make(chan amqp.Return, 1))
-	confirms := ch.NotifyPublish(make(chan amqp.Confirmation, 1))
+	ch, returns, confirms := b.ch, b.returns, b.confirms
 	if err = ch.PublishWithContext(ctx, c.Exchange, key, true, false, amqp.Publishing{ContentType: "application/json", DeliveryMode: amqp.Persistent, MessageId: e.EventID, Type: e.EventType, Body: body}); err != nil {
 		return ErrUnavailable
 	}
@@ -129,6 +163,15 @@ func (c Client) ConsumeOne(ctx context.Context, queue string, handle func(contex
 	if handle == nil {
 		return false, errors.New("missing consumer handler")
 	}
+	return c.receive(ctx, queue, func(ctx context.Context, body []byte) error {
+		var e event.Envelope
+		if json.Unmarshal(body, &e) != nil || e.Validate() != nil {
+			return errors.New("invalid consumer envelope")
+		}
+		return handle(ctx, e)
+	})
+}
+func (c Client) receive(ctx context.Context, queue string, accept func(context.Context, []byte) error) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.Timeout)
 	defer cancel()
 	_, ch, closeSession, err := c.session(ctx)
@@ -143,14 +186,12 @@ func (c Client) ConsumeOne(ctx context.Context, queue string, handle func(contex
 	if !ok {
 		return false, nil
 	}
-	var e event.Envelope
-	if json.Unmarshal(d.Body, &e) != nil || e.Validate() != nil {
-		return true, errors.New("invalid consumer envelope")
-	}
-	if err = handle(ctx, e); err != nil {
+	if err = accept(ctx, d.Body); err != nil {
 		return true, err
 	}
-	if err = d.Ack(false); err != nil {
+	// Wait for channel.close-ok before tearing down the TCP connection.
+	// On a lost response the task key or module Inbox still fences re-delivery.
+	if err = d.Ack(false); err != nil || ch.Close() != nil {
 		return true, ErrUnavailable
 	}
 	return true, nil

@@ -46,7 +46,10 @@ func payable(t *testing.T, s order.Service, key string) string {
 	return m.No
 }
 func paymentSetup(t *testing.T) (*catalog, *userFixture, order.Service, pay.Service, mock.Channel, string) {
-	p, f, o, token := orderSetup(t)
+	return paymentSetupWithAuthTimeout(t, 10*time.Second)
+}
+func paymentSetupWithAuthTimeout(t *testing.T, authTimeout time.Duration) (*catalog, *userFixture, order.Service, pay.Service, mock.Channel, string) {
+	p, f, o, token := orderSetupWithAuthTimeout(t, authTimeout)
 	store := db.Store{DB: p.db.DB, Timeout: 10 * time.Second, Env: "test"}
 	if err := store.Check(context.Background()); err != nil {
 		t.Fatal(err)

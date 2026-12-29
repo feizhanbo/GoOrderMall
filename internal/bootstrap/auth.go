@@ -25,11 +25,15 @@ import (
 	producthttp "ordersys/internal/modules/product/transport/http"
 	"ordersys/internal/modules/risk"
 	riskapi "ordersys/internal/modules/risk/api"
+	sec "ordersys/internal/modules/seckill/application"
+	secdb "ordersys/internal/modules/seckill/infrastructure"
+	sechttp "ordersys/internal/modules/seckill/transport/http"
 	"ordersys/internal/modules/user"
 	userapi "ordersys/internal/modules/user/api"
 	userhttp "ordersys/internal/modules/user/transport/http"
 	"ordersys/internal/platform/clientip"
 	"ordersys/internal/platform/logger"
+	"ordersys/internal/platform/recovery"
 )
 
 func attachAuth(ctx context.Context, c config.Config, d *dependencies, r *gin.Engine, log *logger.Logger) error {
@@ -45,6 +49,18 @@ func attachAuth(ctx context.Context, c config.Config, d *dependencies, r *gin.En
 			return e
 		}
 		producthttp.Register(r, svc, admins)
+		if c.Seckill.Enabled {
+			campaign := sec.Campaigns{Store: secdb.Store{DB: d.db}, Products: svc, Timeout: c.DependencyTimeout, Cache: secdb.Cache{Client: d.redis, Prefix: "ordersys:seckill:"}}
+			group := userhttp.Authenticated(r, users)
+			sechttp.Register(group, adminhttp.Authenticated(r, admins), campaign, admins)
+			if c.Seckill.Admission {
+				resolver, err := clientip.New(c.HTTP.TrustedProxies)
+				if err != nil {
+					return err
+				}
+				sechttp.RegisterAdmission(group, sec.Admission{Campaigns: campaign, Users: users, Risks: risks}, resolver)
+			}
+		}
 		if c.Cart.Enabled {
 			carts, e := cart.New(ctx, d.db, svc, c.DependencyTimeout)
 			if e != nil {
@@ -94,12 +110,17 @@ func attachAuth(ctx context.Context, c config.Config, d *dependencies, r *gin.En
 			return e
 		}
 		adminhttp.Register(r, admins, resolver, audits)
+		recovery.Register(adminhttp.Authenticated(r, admins), recovery.Store{DB: d.db, Timeout: c.DependencyTimeout}, admins)
+		if c.Order.Enabled {
+			orderhttp.RegisterAdmin(adminhttp.Authenticated(r, admins), order.Recovery{Store: orderdb.Store{DB: d.db, Timeout: c.DependencyTimeout}}, admins)
+		}
 		if c.Payment.MockEnabled {
 			svc, ch, err := paymentService(ctx, c, d, log)
 			if err != nil {
 				return err
 			}
 			payhttp.Callback(r, svc.Store, c.Payment.CallbackKey)
+			orderhttp.RegisterRefunds(userhttp.Authenticated(r, users), adminhttp.Authenticated(r, admins), order.RefundService{Store: orderdb.Store{DB: d.db, Timeout: c.DependencyTimeout}, Payment: svc.Store}, admins, paydb.RefundWorker{Store: svc.Store, Provider: ch, Log: log})
 			payhttp.Register(userhttp.Authenticated(r, users), adminhttp.Authenticated(r, admins), svc, admins, ch)
 		}
 		if c.Inventory.Enabled {
@@ -132,7 +153,7 @@ func orderRecovery(ctx context.Context, c config.Config, d *dependencies) (order
 }
 
 func paymentService(ctx context.Context, c config.Config, d *dependencies, log *logger.Logger) (pay.Service, mock.Channel, error) {
-	store := paydb.Store{DB: d.db, Timeout: c.DependencyTimeout, Env: c.Env}
+	store := paydb.Store{DB: d.db, Timeout: c.DependencyTimeout, Env: c.Env, RefundLog: log}
 	ch := mock.Channel{Store: store}
 	svc := pay.Service{Store: store, Orders: orderdb.Store{DB: d.db, Timeout: c.DependencyTimeout}, Channel: ch, Log: log}
 	return svc, ch, store.Check(ctx)

@@ -20,7 +20,10 @@
             "admin",
             "product",
             "inventory",
-            "payment"
+            "payment",
+            "order",
+            "tasks",
+            "seckill"
           ]
         },
         "payload": {
@@ -102,6 +105,183 @@
             "properties": {
               "module": {
                 "const": "payment"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "producer": {
+            "const": "order"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "properties": {
+              "module": {
+                "const": "order"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "producer": {
+            "const": "tasks"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "aggregate_type": {
+            "enum": [
+              "TaskRetry",
+              "InspectionReview"
+            ]
+          },
+          "payload": {
+            "properties": {
+              "module": {
+                "const": "tasks"
+              }
+            }
+          }
+        },
+        "if": {
+          "properties": {
+            "aggregate_type": {
+              "const": "InspectionReview"
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "payload": {
+              "properties": {
+                "target_type": {
+                  "const": "InspectionReview"
+                }
+              }
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "payload": {
+              "properties": {
+                "target_type": {
+                  "const": "TaskRetry"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "anyOf": [
+          {
+            "properties": {
+              "aggregate_type": {
+                "const": "SeckillActivity"
+              }
+            }
+          },
+          {
+            "properties": {
+              "payload": {
+                "properties": {
+                  "target_type": {
+                    "const": "SeckillActivity"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "then": {
+        "properties": {
+          "producer": {
+            "const": "seckill"
+          },
+          "aggregate_type": {
+            "const": "SeckillActivity"
+          },
+          "payload": {
+            "properties": {
+              "target_type": {
+                "const": "SeckillActivity"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "anyOf": [
+          {
+            "properties": {
+              "aggregate_type": {
+                "const": "SeckillSession"
+              }
+            }
+          },
+          {
+            "properties": {
+              "payload": {
+                "properties": {
+                  "target_type": {
+                    "const": "SeckillSession"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "then": {
+        "properties": {
+          "producer": {
+            "const": "seckill"
+          },
+          "aggregate_type": {
+            "const": "SeckillSession"
+          },
+          "payload": {
+            "properties": {
+              "target_type": {
+                "const": "SeckillSession"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "producer": {
+            "const": "seckill"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "properties": {
+              "module": {
+                "const": "seckill"
               }
             }
           }

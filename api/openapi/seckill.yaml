@@ -1,0 +1,771 @@
+openapi: 3.1.0
+info:
+  title: OrderSys S4 秒杀设计契约
+  version: 1.0.0
+  description: 活动管理与查询按开关启用，抢购提交与结果仅测试环境显式启用，异常与指标查询仅限超级管理员。受理与重放语义见接口设计 §11。
+paths:
+  /api/v1/seckill/activities:
+    get:
+      operationId: listSeckillActivities
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 18446744073709551615
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+      security:
+      - UserBearer: []
+      responses:
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '200':
+          description: 成功或同键重放
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: ../schemas/seckill.json#/$defs/Activities
+      x-implemented-task: SEC-002
+  /api/v1/seckill/activities/{activity_id}:
+    get:
+      operationId: getSeckillActivity
+      parameters:
+      - name: activity_id
+        in: path
+        required: true
+        schema: &id001
+          type: string
+          minLength: 1
+          maxLength: 20
+          pattern: ^[1-9][0-9]{0,19}$
+      security:
+      - UserBearer: []
+      responses:
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '200':
+          description: 成功或同键重放
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: ../schemas/seckill.json#/$defs/ActivityDetail
+      x-implemented-task: SEC-002
+  /api/v1/seckill/sessions/{session_id}:
+    get:
+      operationId: getSeckillSession
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema: *id001
+      security:
+      - UserBearer: []
+      responses:
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '200':
+          description: 成功或同键重放
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: ../schemas/seckill.json#/$defs/Session
+      x-implemented-task: SEC-002
+  /api/v1/seckill/sessions/{session_id}/requests:
+    post:
+      operationId: submitSeckill
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema: *id001
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 36
+          pattern: ^[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$
+      security:
+      - UserBearer: []
+      responses:
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '202':
+          description: 异步受理
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: ../schemas/seckill.json#/$defs/Accepted
+        '200':
+          description: 成功或同键重放
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: ../schemas/seckill.json#/$defs/Result
+      x-implemented-task: SEC-004
+      x-environments: [test]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/seckill.json#/$defs/Submit
+  /api/v1/seckill/requests/{request_no}:
+    get:
+      operationId: getSeckillResult
+      parameters:
+      - name: request_no
+        in: path
+        required: true
+        schema: &id002
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: \S
+      security:
+      - UserBearer: []
+      responses:
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '200':
+          description: 成功或同键重放
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: ../schemas/seckill.json#/$defs/Result
+      x-implemented-task: SEC-004
+      x-environments: [test]
+  /admin/api/v1/seckill/activities:
+    post:
+      operationId: createSeckillActivity
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 36
+          pattern: ^[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$
+      security:
+      - AdminBearer: []
+      responses:
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '201':
+          description: 创建
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: ../schemas/seckill.json#/$defs/Activity
+        '200':
+          description: 成功或同键重放
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: ../schemas/seckill.json#/$defs/Activity
+      x-implemented-task: SEC-002
+      x-roles:
+      - SUPER_ADMIN
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/seckill.json#/$defs/CreateActivity
+  /admin/api/v1/seckill/activities/{activity_id}:
+    patch:
+      operationId: editSeckillActivity
+      parameters:
+      - name: activity_id
+        in: path
+        required: true
+        schema: *id001
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 36
+          pattern: ^[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$
+      security:
+      - AdminBearer: []
+      responses:
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '200':
+          description: 成功或同键重放
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: ../schemas/seckill.json#/$defs/Activity
+      x-implemented-task: SEC-002
+      x-roles:
+      - SUPER_ADMIN
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/seckill.json#/$defs/EditActivity
+  /admin/api/v1/seckill/activities/{activity_id}/publish:
+    post:
+      operationId: publishSeckillActivity
+      parameters:
+      - name: activity_id
+        in: path
+        required: true
+        schema: *id001
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 36
+          pattern: ^[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$
+      security:
+      - AdminBearer: []
+      responses:
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '202':
+          description: 异步受理
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: ../schemas/seckill.json#/$defs/PublishReceipt
+        '200':
+          description: 成功或同键重放
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: ../schemas/seckill.json#/$defs/PublishReceipt
+      x-implemented-task: SEC-002
+      x-roles:
+      - SUPER_ADMIN
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/seckill.json#/$defs/Action
+  /admin/api/v1/seckill/activities/{activity_id}/disable:
+    post:
+      operationId: disableSeckillActivity
+      parameters:
+      - name: activity_id
+        in: path
+        required: true
+        schema: *id001
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 36
+          pattern: ^[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$
+      security:
+      - AdminBearer: []
+      responses:
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '200':
+          description: 成功或同键重放
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: ../schemas/seckill.json#/$defs/Activity
+      x-implemented-task: SEC-002
+      x-roles:
+      - SUPER_ADMIN
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/seckill.json#/$defs/Action
+  /admin/api/v1/seckill/sessions:
+    post:
+      operationId: createSeckillSession
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 36
+          pattern: ^[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$
+      security:
+      - AdminBearer: []
+      responses:
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '201':
+          description: 创建
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: ../schemas/seckill.json#/$defs/Session
+        '200':
+          description: 成功或同键重放
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: ../schemas/seckill.json#/$defs/Session
+      x-implemented-task: SEC-002
+      x-roles:
+      - SUPER_ADMIN
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/seckill.json#/$defs/CreateSession
+  /admin/api/v1/seckill/sessions/{session_id}/metrics:
+    get:
+      operationId: getSeckillMetrics
+      parameters:
+      - name: session_id
+        in: path
+        required: true
+        schema: *id001
+      security:
+      - AdminBearer: []
+      responses:
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '200':
+          description: 成功或同键重放
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: ../schemas/seckill.json#/$defs/Metrics
+      x-implemented-task: SEC-005
+      x-roles:
+      - SUPER_ADMIN
+  /admin/api/v1/seckill/requests:
+    get:
+      operationId: listRequests
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 18446744073709551615
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+      - name: session_id
+        in: query
+        required: false
+        schema: *id001
+      - name: request_no
+        in: query
+        required: false
+        schema: *id002
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - ACCEPTED
+          - PROCESSING
+          - ORDER_CREATED
+          - FAILED
+          - COMPENSATED
+      security:
+      - AdminBearer: []
+      responses:
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '200':
+          description: 成功或同键重放
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: ../schemas/common.json#/$defs/Success
+                - type: object
+                  properties:
+                    data:
+                      $ref: ../schemas/seckill.json#/$defs/Requests
+      x-implemented-task: SEC-005
+      x-roles:
+      - SUPER_ADMIN
+components:
+  securitySchemes:
+    UserBearer:
+      type: http
+      scheme: bearer
+    AdminBearer:
+      type: http
+      scheme: bearer
+  responses:
+    Error400:
+      description: VALIDATION_ERROR
+      content:
+        application/json:
+          schema:
+            allOf:
+            - $ref: ../schemas/common.json#/$defs/Failure
+            - type: object
+              properties:
+                code:
+                  type: string
+                  enum:
+                  - VALIDATION_ERROR
+    Error401:
+      description: UNAUTHORIZED
+      content:
+        application/json:
+          schema:
+            allOf:
+            - $ref: ../schemas/common.json#/$defs/Failure
+            - type: object
+              properties:
+                code:
+                  type: string
+                  enum:
+                  - UNAUTHORIZED
+    Error403:
+      description: FORBIDDEN RISK_REJECTED
+      content:
+        application/json:
+          schema:
+            allOf:
+            - $ref: ../schemas/common.json#/$defs/Failure
+            - type: object
+              properties:
+                code:
+                  type: string
+                  enum:
+                  - FORBIDDEN
+                  - RISK_REJECTED
+    Error404:
+      description: RESOURCE_NOT_FOUND
+      content:
+        application/json:
+          schema:
+            allOf:
+            - $ref: ../schemas/common.json#/$defs/Failure
+            - type: object
+              properties:
+                code:
+                  type: string
+                  enum:
+                  - RESOURCE_NOT_FOUND
+    Error409:
+      description: IDEMPOTENCY_CONFLICT SECKILL_VERSION_CONFLICT SECKILL_SOLD_OUT
+        SECKILL_LIMIT_EXCEEDED SECKILL_STATE_CONFLICT
+      content:
+        application/json:
+          schema:
+            allOf:
+            - $ref: ../schemas/common.json#/$defs/Failure
+            - type: object
+              properties:
+                code:
+                  type: string
+                  enum:
+                  - IDEMPOTENCY_CONFLICT
+                  - SECKILL_VERSION_CONFLICT
+                  - SECKILL_SOLD_OUT
+                  - SECKILL_LIMIT_EXCEEDED
+                  - SECKILL_STATE_CONFLICT
+    Error422:
+      description: SECKILL_NOT_STARTED SECKILL_ENDED SKU_NOT_AVAILABLE PRODUCT_OFF_SHELF AMOUNT_OVERFLOW
+      content:
+        application/json:
+          schema:
+            allOf:
+            - $ref: ../schemas/common.json#/$defs/Failure
+            - type: object
+              properties:
+                code:
+                  type: string
+                  enum:
+                  - SECKILL_NOT_STARTED
+                  - SECKILL_ENDED
+                  - SKU_NOT_AVAILABLE
+                  - PRODUCT_OFF_SHELF
+                  - AMOUNT_OVERFLOW
+    Error429:
+      description: RATE_LIMITED
+      content:
+        application/json:
+          schema:
+            allOf:
+            - $ref: ../schemas/common.json#/$defs/Failure
+            - type: object
+              properties:
+                code:
+                  type: string
+                  enum:
+                  - RATE_LIMITED
+    Error500:
+      description: INTERNAL_ERROR
+      content:
+        application/json:
+          schema:
+            allOf:
+            - $ref: ../schemas/common.json#/$defs/Failure
+            - type: object
+              properties:
+                code:
+                  type: string
+                  enum:
+                  - INTERNAL_ERROR
+    Error503:
+      description: SYSTEM_BUSY
+      content:
+        application/json:
+          schema:
+            allOf:
+            - $ref: ../schemas/common.json#/$defs/Failure
+            - type: object
+              properties:
+                code:
+                  type: string
+                  enum:
+                  - SYSTEM_BUSY

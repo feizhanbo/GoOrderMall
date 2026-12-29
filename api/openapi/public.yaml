@@ -10229,7 +10229,9 @@
                 "admin",
                 "product",
                 "inventory",
-                "payment"
+                "payment",
+                "order",
+                "tasks"
               ]
             }
           },

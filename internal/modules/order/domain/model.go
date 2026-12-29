@@ -140,6 +140,8 @@ type Address struct {
 	Address   string      `json:"address"`
 }
 type State struct {
+	Closed         *contract.Timestamp `json:"closed_at,omitempty"`
+	RefundStatus   string              `json:"refund_status,omitempty"`
 	PaidAt         *contract.Timestamp `json:"paid_at,omitempty"`
 	RefundDeadline *contract.Timestamp `json:"refund_deadline,omitempty"`
 	No             string              `json:"order_no"`
@@ -171,8 +173,8 @@ type Detail struct {
 	Items   []Item  `json:"items"`
 }
 type Filter struct {
-	Page, Size       uint64
-	Status, From, To string
+	Page, Size             uint64
+	Status, From, To, Type string
 }
 
 var ErrUncertain = errors.New("order result uncertain")

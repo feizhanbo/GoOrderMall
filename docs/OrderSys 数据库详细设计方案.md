@@ -330,7 +330,7 @@ biz_no)。流水只新增。
 
 唯一索引：UNIQUE(session_id, sku_id, warehouse_code)。
 
-配额守恒：`total_quota = available_quota + reserved_quota + sold_quota + released_quota`。活动结束后的未预占配额按规则释放；已预占配额等待订单确认或取消。
+配额守恒：`total_quota = available_quota + reserved_quota + sold_quota + released_quota`。活动结束后须先扣除已受理但尚未预占的在途量，再释放剩余空闲配额；已预占配额等待订单确认或取消。
 
 ------------------------------------------------------------------------
 
@@ -423,19 +423,35 @@ sku_id)。实时配额以库存模块为准。
 
 字段：`id`、`request_no UNIQUE`、`session_id`、`user_id`、`sku_id`、`quantity`、`request_key`、`order_no`、`status`、`failure_code`、`accepted_at`、`processed_at`、`compensated_at`、`created_at`、`updated_at`。
 
-索引：UNIQUE(user_id, request_key)、INDEX(session_id, status,
+索引：UNIQUE(user_id, session_id, request_key)、INDEX(session_id, status,
 accepted_at)、INDEX(user_id, session_id)。
 
-状态：ACCEPTED、PROCESSING、ORDER_CREATED、FAILED、COMPENSATED。
+00020 按 §23.6 的 DDL 落地。除上述字段外，保存请求与快照摘要、场次版本和 epoch、显式地址 ID、地址与 SKU 快照、单价与币种、trace_id、event_id、行版本与 locked_until。事件号唯一，按 (status, locked_until) 查找超时准备记录，按 (user_id, session_id, request_key) 查证同键结果。准备记录和查证任务同事务，限购持有和受理状态同事务。
+
+内部准备状态 PREPARED、REJECTED 不作为已受理结果。对外状态：ACCEPTED、PROCESSING、ORDER_CREATED、FAILED、COMPENSATED。
 
 ### 10.5 `seckill_user_quota` 用户限购
 
 字段：`id`、`session_id`、`sku_id`、`user_id`、`limit_qty`、`reserved_qty`、`purchased_qty`、`created_at`、`updated_at`。
 
 唯一索引：UNIQUE(session_id, sku_id,
-user_id)。约束：`reserved_qty + purchased_qty <= limit_qty`。取消订单是否恢复限购额度由活动规则决定。
+user_id)。约束：`reserved_qty + purchased_qty <= limit_qty`。未支付关闭恢复限购，已支付售后不恢复。
 
 ------------------------------------------------------------------------
+
+### 10.6 SEC-001 持久化边界
+
+下列增量与 §23.6 一同用于后续迁移设计。UTC DATETIME(3)，整数分和数量按无符号上限检查，编号与键二进制精确比较。无跨模块外键或触发器。设计冻结不执行 DDL。
+
+| 归属与阶段 | 持久事实、键与写入条件 |
+| --- | --- |
+| Inventory · SEC-003 | §7.5 按场次、SKU、DEFAULT 唯一。预占来源 SECKILL，request_no 唯一关联 order_no、reservation_no、配额键、数量与摘要，状态 RESERVED → CONFIRMED 或 RELEASED。划拨键为场次＋SKU＋仓库，预占/确认/释放键为动作＋request_no，结束清退键为配额键＋关闭版本。inventory_seckill_ledger 追加操作键 UNIQUE、关联号、配额四项前后值、版本及时间，主库存实际变化同事务追加 inventory_ledger。按库存、配额、预占固定顺序锁定，多行按 SKU、仓库排序。 |
+| Seckill · SEC-003 | seckill_limit_operation 以 request_no 为主键，保存 session_id、sku_id、user_id、quantity、digest、order_no、状态、版本及时间。HELD → PURCHASED 或 RELEASED。锁定操作及 §10.5 唯一行，首写防并发，条件更新后检查影响行数。持有条件 q ≤ limit_qty − purchased_qty − reserved_qty，转换条件 reserved_qty ≥ q。限购操作和计数同事务。 |
+| Seckill · SEC-002 | 活动/场次版本、预热时间、场次 epoch、开关及发布任务。发布后配置不可改，运行代次独立于价格版本。管理写同事务记录审计 Outbox。 |
+| Seckill · SEC-004/005 | 请求见 §23.6。request_digest 绑定客户端内容；snapshot_digest BINARY(32) 单独绑定可信快照。accepted_at 仅成功受理赋值，created_at 为原入队消息时间来源。准备、受理、处理与恢复按状态＋版本 CAS，索引按场次/状态/时间和状态/租约扫描。恢复任务复用 worker_tasks，回补键为 request_no＋epoch＋动作，保存执行状态和下次重试时间。不可因 TTL 删除未完成请求。 |
+| Order · SEC-007 | order_seckill_link 以 request_no 唯一，order_no 唯一，记录场次、版本、受理摘要、reservation_no 和订单状态关联。与 CREATING 及订单地址、行项目、金额快照同事务。普通下单键不复用秒杀键。 |
+
+§7.5 和 §10.5 按 ADR-008 采用 INSERT/UPDATE 行内触发器兜底，不依赖 MySQL 8.0.12 的 CHECK。分项先检查边界再相减，禁止无符号下溢。每次变更一条条件 UPDATE 同步守恒字段，校验 RowsAffected=1，重放先读原操作，不增加流水。跨行守恒另按公开查询核对。
 
 ## 11. 积分模块
 
@@ -626,6 +642,9 @@ FND-004 精确匹配契约（2026-11-12 用户确认）：scope 和 idempotency_
 幂等状态为 IN_PROGRESS → COMPLETED；response_code/response_body 保存调用者提供的处理中查询锚点或最终响应。请求规范化和业务锚点由调用者负责，平台接收 SHA-256 摘要。记录与对应本地业务事实同事务保存，终态禁止任意覆盖。expires_at 由调用者提供，过期不自动删除、不重新执行或抢占；保留期与外部未知结果恢复归业务任务。清理记录不能替代业务唯一约束。
 
 ### 17.4 `worker_tasks` 异步任务
+
+00024 补充以 task_type 和 status 为前缀的到期、过期锁索引，保留原索引供跨类型扫描。领取使用 READ COMMITTED 和 FOR UPDATE SKIP LOCKED，精确核对任务类型大小写。
+
 
 FND-006 用户确认（2026-11-12）：task_key 原始 UTF-8 字节精确匹配，非空且至多 128 字符；调用者提供全局作用域。增加 request_hash BINARY(32)、trace_id VARCHAR(64) NULL、claim_version BIGINT UNSIGNED NOT NULL DEFAULT 0。max_attempts 必须由调用者明确传入，不使用表默认值。request_hash 为 task_type、biz_key 和规范化 payload 的 SHA-256；JSON 对象键排序、忽略空白、保留数组顺序与数字精度。同键同内容返回原记录，不修改调度参数；异内容或 task_no 冲突拒绝。
 
@@ -1150,7 +1169,8 @@ CREATE TABLE inventory_seckill_quota (
   sold_quota BIGINT UNSIGNED NOT NULL DEFAULT 0,
   released_quota BIGINT UNSIGNED NOT NULL DEFAULT 0,
   status VARCHAR(32) NOT NULL DEFAULT 'OPEN',
-  version INT UNSIGNED NOT NULL DEFAULT 0,
+  close_version BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  version BIGINT UNSIGNED NOT NULL DEFAULT 1,
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   PRIMARY KEY (id),
@@ -1262,12 +1282,21 @@ CREATE TABLE order_status_log (
   CONSTRAINT fk_order_status_main FOREIGN KEY (order_id) REFERENCES order_main(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+CREATE TABLE order_cancel_key (
+ user_id BIGINT UNSIGNED NOT NULL,
+ idempotency_key VARBINARY(128) NOT NULL,
+ order_no VARCHAR(64) NOT NULL,
+ request_digest BINARY(32) NOT NULL,
+ created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ PRIMARY KEY(user_id,order_no,idempotency_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
 CREATE TABLE order_payment_exception (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   order_no VARCHAR(64) NOT NULL,
   payment_no VARCHAR(64) NOT NULL,
   exception_type VARCHAR(32) NOT NULL,
-  channel_trade_no VARCHAR(128) NULL,
+  channel_trade_no VARCHAR(128) NOT NULL,
   amount BIGINT UNSIGNED NULL,
   detail JSON NULL,
   status VARCHAR(32) NOT NULL DEFAULT 'OPEN',
@@ -1277,7 +1306,7 @@ CREATE TABLE order_payment_exception (
   UNIQUE KEY uk_payment_anomaly (order_no,payment_no,channel_trade_no,exception_type),
   KEY idx_order_status (order_no, status),
   KEY idx_status_created (status, created_at)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 ```
 
 ### 23.5 支付模块
@@ -1314,6 +1343,7 @@ CREATE TABLE payment_trade (
  paid_at DATETIME(3) NOT NULL,
  confirmed_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
  UNIQUE KEY uk_trade(channel_code,merchant_no,environment,channel_trade_no),
+ KEY idx_trade_order(order_no,id),
  KEY idx_trade_payment(payment_no)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
@@ -1445,6 +1475,8 @@ CREATE TABLE payment_callback_log (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 CREATE TABLE payment_refund (
+  active_request VARCHAR(64), manual_at DATETIME(3), failure_code VARCHAR(64), failed_at DATETIME(3),
+  check_token VARCHAR(64), KEY due_refund(status,next_check_at),
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   refund_no VARCHAR(64) NOT NULL,
   user_id BIGINT UNSIGNED NOT NULL,
@@ -1470,10 +1502,67 @@ CREATE TABLE payment_refund (
   PRIMARY KEY (id),
   UNIQUE KEY uk_refund_no (refund_no),
   UNIQUE KEY uk_refund_idempotency (user_id,refund_kind,idempotency_key),
+  KEY idx_refund_trade (source_trade_id, status),
   KEY idx_refund_payment (payment_id, status),
   KEY idx_refund_order (order_id, created_at),
   CONSTRAINT fk_refund_payment FOREIGN KEY (payment_id) REFERENCES payment_order(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+```
+
+#### TRD-007 退款执行与恢复
+
+下列 order_refund、order_refund_item、order_refund_credit、refund_review、order_refund_receipt 归 Order，其余归 Payment。next_sync 是审核执行和结果回查任务。receipt 关联 Inbox，待关联事实按 next_check_at 重查。payment_refund.active_request 指向当前尝试，next_check_at 兼作领取到期时间，check_token 防止旧查证覆盖新结果。SYSTEM 保留原退款号，manual_at 标记人工跟进。MOCK 按请求号隔离各次尝试。
+
+``` sql
+CREATE TABLE order_refund (
+ refund_no VARCHAR(64) PRIMARY KEY, user_id BIGINT UNSIGNED NOT NULL, order_no VARCHAR(64) NOT NULL, payment_no VARCHAR(64) NOT NULL,
+ refund_kind VARCHAR(16) NOT NULL, refund_type VARCHAR(16) NULL, reason VARCHAR(500), status VARCHAR(32) NOT NULL,
+ refund_amount BIGINT UNSIGNED NOT NULL, request_digest BINARY(32), idempotency_key VARBINARY(128),
+ failure_code VARCHAR(64), reapply_until DATETIME(3), created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ next_sync DATETIME(3), UNIQUE KEY uk_application(user_id,idempotency_key), KEY due_sync(next_sync), KEY by_order(order_no,created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE order_refund_item (
+ refund_no VARCHAR(64) NOT NULL, order_item_id BIGINT UNSIGNED NOT NULL, quantity INT UNSIGNED NOT NULL,
+ unit_price BIGINT UNSIGNED NOT NULL, amount BIGINT UNSIGNED NOT NULL, extension_qty INT UNSIGNED NOT NULL DEFAULT 0,
+ PRIMARY KEY(refund_no,order_item_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE order_refund_credit (
+ refund_no VARCHAR(64) NOT NULL, source_no VARCHAR(64) NOT NULL, order_item_id BIGINT UNSIGNED NOT NULL, quantity INT UNSIGNED NOT NULL,
+ PRIMARY KEY(refund_no,source_no,order_item_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE refund_review (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, refund_no VARCHAR(64) NOT NULL UNIQUE,
+ reviewer_id BIGINT UNSIGNED NOT NULL, decision VARCHAR(16) NOT NULL, reason VARCHAR(500) NOT NULL,
+ reject_reason_code VARCHAR(64), reject_reason VARCHAR(500), internal_remark VARCHAR(1000),
+ reviewed_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3), idempotency_key VARBINARY(128) NOT NULL, request_digest BINARY(32) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE order_refund_receipt (
+ event_id VARCHAR(64) PRIMARY KEY, refund_no VARCHAR(64) NOT NULL, payload JSON NOT NULL, status VARCHAR(16) NOT NULL,
+ next_check_at DATETIME(3), KEY due_receipt(next_check_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE refund_attempt (
+ attempt_no VARCHAR(64) PRIMARY KEY, channel_code VARCHAR(32) NOT NULL, channel_request_no VARCHAR(64) NOT NULL,
+ refund_no VARCHAR(64) NOT NULL, attempt_kind VARCHAR(16) NOT NULL, status VARCHAR(32) NOT NULL,
+ error_code VARCHAR(64), request_digest BINARY(32) NOT NULL, created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ UNIQUE KEY uk_request(channel_code,channel_request_no), KEY refund_idx(refund_no)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE payment_refund_operation (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, operation_no VARCHAR(64) NOT NULL UNIQUE, refund_no VARCHAR(64) NOT NULL,
+ operator_id BIGINT UNSIGNED NOT NULL, action VARCHAR(32) NOT NULL, reason VARCHAR(500) NOT NULL, idempotency_key VARBINARY(128) NOT NULL,
+ request_digest BINARY(32) NOT NULL, result VARCHAR(32) NOT NULL, created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ UNIQUE KEY uk_operation(operator_id,action,refund_no,idempotency_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE payment_mock_refund (
+ request_no VARCHAR(64) PRIMARY KEY, refund_no VARCHAR(64) NOT NULL, environment VARCHAR(16) NOT NULL,
+ status VARCHAR(32) NOT NULL, amount BIGINT UNSIGNED NOT NULL, occurred_at DATETIME(3) NOT NULL,
+ due_at DATETIME(3), retryable BOOLEAN NOT NULL DEFAULT TRUE, resolved BOOLEAN NOT NULL DEFAULT TRUE,
+ KEY refund_idx(refund_no)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE payment_refund_delivery (
+ operation_no VARCHAR(64) NOT NULL, position_no INT NOT NULL, notice JSON NOT NULL, attempts INT NOT NULL DEFAULT 0,
+ status VARCHAR(16) NOT NULL DEFAULT 'PENDING', next_at DATETIME(3) NOT NULL, lease_token VARCHAR(64),
+ PRIMARY KEY(operation_no,position_no), KEY due_delivery(status,next_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 ```
 
 ### 23.6 秒杀模块
@@ -1481,8 +1570,11 @@ CREATE TABLE payment_refund (
 ``` sql
 CREATE TABLE seckill_activity (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  publish_task_no VARCHAR(64) NULL,
+  published_at DATETIME(3) NULL,
   activity_no VARCHAR(64) NOT NULL,
   activity_name VARCHAR(128) NOT NULL,
+  version BIGINT UNSIGNED NOT NULL DEFAULT 1,
   start_at DATETIME(3) NOT NULL,
   end_at DATETIME(3) NOT NULL,
   status VARCHAR(32) NOT NULL DEFAULT 'DRAFT',
@@ -1496,10 +1588,14 @@ CREATE TABLE seckill_activity (
 CREATE TABLE seckill_session (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   session_no VARCHAR(64) NOT NULL,
+  version BIGINT UNSIGNED NOT NULL DEFAULT 1,
+  epoch BIGINT UNSIGNED NOT NULL DEFAULT 1,
+  warmed_at DATETIME(3) NULL,
+  admission_enabled TINYINT UNSIGNED NOT NULL DEFAULT 0,
   activity_id BIGINT UNSIGNED NOT NULL,
   start_at DATETIME(3) NOT NULL,
   end_at DATETIME(3) NOT NULL,
-  status VARCHAR(32) NOT NULL DEFAULT 'PENDING',
+  status VARCHAR(32) NOT NULL DEFAULT 'DRAFT',
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   PRIMARY KEY (id),
@@ -1530,18 +1626,34 @@ CREATE TABLE seckill_request (
   user_id BIGINT UNSIGNED NOT NULL,
   sku_id BIGINT UNSIGNED NOT NULL,
   quantity INT UNSIGNED NOT NULL,
-  request_key VARCHAR(128) NOT NULL,
+  request_key VARBINARY(128) NOT NULL,
+  request_digest BINARY(32) NOT NULL,
+  snapshot_digest BINARY(32) NOT NULL,
+  session_version BIGINT UNSIGNED NOT NULL,
+  epoch BIGINT UNSIGNED NOT NULL,
+  address_id BIGINT UNSIGNED NOT NULL,
+  address_snapshot JSON NOT NULL,
+  sku_snapshot JSON NOT NULL,
+  unit_price BIGINT UNSIGNED NOT NULL,
+  currency_code CHAR(3) NOT NULL,
+  trace_id VARCHAR(64) NOT NULL,
+  event_id CHAR(36) NOT NULL,
+  version BIGINT UNSIGNED NOT NULL DEFAULT 1,
+  locked_until DATETIME(3) NULL,
   order_no VARCHAR(64) NULL,
-  status VARCHAR(32) NOT NULL DEFAULT 'ACCEPTED',
+  status VARCHAR(32) NOT NULL DEFAULT 'PREPARED',
   failure_code VARCHAR(64) NULL,
-  accepted_at DATETIME(3) NOT NULL,
+  accepted_at DATETIME(3) NULL,
   processed_at DATETIME(3) NULL,
   compensated_at DATETIME(3) NULL,
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   PRIMARY KEY (id),
   UNIQUE KEY uk_request_no (request_no),
-  UNIQUE KEY uk_user_request (user_id, request_key),
+  UNIQUE KEY uk_request_order (order_no),
+  UNIQUE KEY uk_request_event (event_id),
+  KEY idx_request_recovery (status, locked_until),
+  UNIQUE KEY uk_user_request (user_id, session_id, request_key),
   KEY idx_session_status (session_id, status, accepted_at),
   KEY idx_user_session (user_id, session_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
@@ -2031,7 +2143,9 @@ CREATE TABLE worker_tasks (
   UNIQUE KEY uk_task_no (task_no),
   UNIQUE KEY uk_task_key (task_key),
   KEY idx_task_run (status, next_run_at),
-  KEY idx_task_lock (status, locked_until)
+  KEY idx_task_lock (status, locked_until),
+  KEY idx_task_type_run (task_type, status, next_run_at),
+  KEY idx_task_type_lock (task_type, status, locked_until)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 ```
 
@@ -2270,7 +2384,7 @@ DELIMITER ;
 
   退款                    支持部分退款            退款后消费贡献的反向调整方式
 
-  秒杀限购                预占和已购数量分离      取消订单是否恢复购买额度
+  秒杀限购                预占和已购数量分离      未支付关闭恢复，已购不恢复（SEC-001）
 
   秒杀配额                独立配额记录            活动结束后的释放规则
 
@@ -2433,3 +2547,135 @@ payment_order.next_check_at 表示下次查证，check_token 和 check_until 控
 payment_callback_log 按渠道事件 ID 和指纹防重，业务编号使用区分大小写的排序规则。payload 仅记录状态，原始签名、密钥及敏感正文不入库。签名合法但关联信息或金额冲突的通知在 payment_callback_conflict 按指纹保留原因。payment_mock_delivery 由模拟渠道控制事务登记，按操作号定位序列，position_no 区分乱序及重复投递，next_at 兼作领取到期时间，lease_token 防止旧任务回写。发送前计次，崩溃不重置重试上限。
 
 order_payment_review 属 Order，保留金额不符、非履约候选、迟到或状态冲突的事件及业务编号。按事件及支付渠道交易防重，作为后续异常处理输入，不代表已退款。订单及库存各自使用 inbox_events，与本地业务同事务。
+
+### TRD-006 关单与异常追踪
+
+取消摘要按用户、订单和键绑定，原文原因写状态流水。异常按原交易及原因唯一，OPEN 由 Worker 扫描，Payment 锁原交易并用 SYSTEM 和原交易 ID 唯一登记全额 PENDING 退款单。Order 回查同一业务键后写 REFUND_CREATED 及 detail.refund_no。order_payment_review 保留历史证据，迁移回填异常。order_main.release_phase 是释放决定，worker_tasks 使用 order.close，扫描补偿不依赖消息到达。
+
+### REL-001 平台重试凭据（00015）
+
+task_retry_authorization 使用 InnoDB，id BIGINT UNSIGNED 自增主键，task_no VARCHAR(32) ASCII 二进制唯一（T 加 worker_tasks.id 或 O 加 outbox_events.id，消费沿用 T），admin_id BIGINT UNSIGNED，idempotency_key BINARY(36)，request_hash BINARY(32)，created_at DATETIME(3) UTC。管理员与幂等键组合唯一。凭据只追加，操作原因写同事务审计 Outbox。原任务失败后追加一次 max_attempts，原 Outbox 使用 manual_retry 标记单次待发布，保留累计计数及 claim_version。死信以 worker_tasks 的 FAILED 或 outbox_events 的 DEAD 持久保存；消费任务类型 mq. 加队列摘要，键按队列与消息摘要去重，业务号保留合法 event_id，无法解析的消息仅留摘要。回退须先停止写入、备份并核对授权和在途记录，清空新授权表前不得回退，避免丢失一次性凭据。
+
+### REL-002 支付退款对账（00016）
+
+Payment 持有 payment_reconcile_result，以 environment、kind、request_no 二进制精确唯一，id BIGINT UNSIGNED 自增。保存业务编号、订单号、双方状态和金额（整数分，可缺失）、差异码、处置状态、首次发现时间及最近检查时间。原请求重复核对更新当前结论，曾有差异的记录保留首次发现时间。payment_reconcile_cursor 以 environment、kind 为主键，记录已扫描请求号、下次执行时间、租约令牌。领取后在事务外查证，提交检查点以令牌和有效租约为条件。表均为 InnoDB、UTC DATETIME(3)，不记录渠道密钥和原始报文，不建立跨模块外键。
+
+### REL-003 一致性跟进（00017）
+
+平台自有 inspection_cursor 按来源保存已扫描的自增 ID、下轮 UTC 毫秒时间及乐观版本。inspection_issue 按规则和原业务号二进制唯一，记录来源与源行 ID、责任模块、任务状态、固定建议、脱敏证据 JSON、发现和复核时间。WATCH 表示待第二轮确认，CLEAR 表示观察期间已恢复，两者只用于跨轮判定，OPEN、RECHECK、RESOLVED 为跟进状态。inspection_history 只追加状态和事实快照、管理员与处理说明，管理员加幂等键唯一；自动记录管理员和键均为空。三表均为 InnoDB，不引用业务表外键。处理记录与可靠审计同事务。回退前停止巡检和管理写入，保留跟进历史。
+
+### SEC-003 · 00018 配额与限购
+
+§7.5、§10.5 和 §10.6 在 00018 落地。Inventory 复用预占主表（biz_type=SECKILL，biz_no 为订单号，普通记录新增列为空），单件明细来源 SECKILL 并记录场次。REJECTED 仅封存明确拒绝的原请求，不产生占用。OPEN → STOPPED（在途仍可预占，释放直退普通库存）→ DRAINED 由相同关闭版本推进，清退前由调用方确认无未决创建。初始版本 1，每次转换对应一条配额流水。划拨操作键为配额维度内的场次号，停回流与清退用关闭版本，其余用 request_no。主库存流水以配额流水号关联，超过有符号 BIGINT 的单笔库存变化在同事务分段，续段附序号。用户限购键绑定场次、SKU、用户、件数和配置上限，终态绑定订单号。未成单释放允许无订单号。
+
+```sql
+ALTER TABLE inventory_reservation
+  ADD COLUMN seckill_request_no VARCHAR(64) COLLATE utf8mb4_bin NULL,
+  ADD UNIQUE KEY uk_seckill_request(seckill_request_no);
+CREATE TABLE inventory_seckill_ledger (
+  ledger_no CHAR(36) NOT NULL PRIMARY KEY,
+  session_id BIGINT UNSIGNED NOT NULL,
+  sku_id BIGINT UNSIGNED NOT NULL,
+  warehouse_code VARCHAR(64) NOT NULL,
+  operation_type VARCHAR(24) NOT NULL,
+  operation_key VARCHAR(64) COLLATE utf8mb4_bin NOT NULL,
+  reservation_no VARCHAR(64) COLLATE utf8mb4_bin NULL,
+  quantity BIGINT UNSIGNED NOT NULL,
+  available_before BIGINT UNSIGNED NOT NULL,
+  reserved_before BIGINT UNSIGNED NOT NULL,
+  sold_before BIGINT UNSIGNED NOT NULL,
+  released_before BIGINT UNSIGNED NOT NULL,
+  available_after BIGINT UNSIGNED NOT NULL,
+  reserved_after BIGINT UNSIGNED NOT NULL,
+  sold_after BIGINT UNSIGNED NOT NULL,
+  released_after BIGINT UNSIGNED NOT NULL,
+  version BIGINT UNSIGNED NOT NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  UNIQUE KEY uk_quota_step(session_id,sku_id,warehouse_code,operation_type,operation_key),
+  UNIQUE KEY uk_quota_version(session_id,sku_id,warehouse_code,version)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE seckill_limit_operation (
+  request_no VARCHAR(64) COLLATE utf8mb4_bin PRIMARY KEY,
+  session_id BIGINT UNSIGNED NOT NULL,
+  sku_id BIGINT UNSIGNED NOT NULL,
+  user_id BIGINT UNSIGNED NOT NULL,
+  quantity INT UNSIGNED NOT NULL,
+  request_digest BINARY(32) NOT NULL,
+  order_no VARCHAR(64) COLLATE utf8mb4_bin NULL,
+  status VARCHAR(16) NOT NULL,
+  version BIGINT UNSIGNED NOT NULL DEFAULT 1,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  UNIQUE KEY uk_limit_order(order_no),
+  KEY idx_limit_user(session_id,sku_id,user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+```
+
+### SEC-002 · 00019 活动预热
+
+§23.6 的活动、场次及 SKU 三表落地。publish_task_no 非空且 published_at 为空表示冻结草稿。published_at 只在全量核验成功后赋值。活动版本在修改、场次新增、申请发布、停用时递增，自动时间流转不改配置版本。管理写记录在业务与审计事务内保存摘要和响应，创建活动资源键为 0，其余为活动 ID。Inventory 独立维护划拨屏障，防止未发布停用清退后迟到划拨。划拨与取消均按屏障、主库存、配额顺序加锁。
+```sql
+CREATE TABLE seckill_admin_write (
+ admin_id BIGINT UNSIGNED NOT NULL,
+ action_code VARCHAR(64) NOT NULL,
+ resource_id BIGINT UNSIGNED NOT NULL,
+ request_key BINARY(36) NOT NULL,
+ request_digest BINARY(32) NOT NULL,
+ response JSON NULL,
+ created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ PRIMARY KEY(admin_id,action_code,resource_id,request_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE inventory_allocation_fence (
+ session_id BIGINT UNSIGNED NOT NULL,
+ sku_id BIGINT UNSIGNED NOT NULL,
+ warehouse_code VARCHAR(64) NOT NULL,
+ cancelled TINYINT UNSIGNED NOT NULL DEFAULT 0,
+ PRIMARY KEY(session_id,sku_id,warehouse_code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+```
+
+### SEC-007 秒杀订单与消息隔离
+
+订单侧 request_no 与 order_no 一一关联。command_snapshot 保存冻结命令，command_digest 为该命令的规范 JSON 摘要。订单状态以同模块 order_main 为准，待支付与 reservation_no 一并提交。Seckill 按场次、代次和消息 ID 去重隔离异常消息，仅保存摘要。处理租约复用 seckill_request.version、locked_until。
+
+```sql
+CREATE TABLE order_seckill_link (
+  request_no VARBINARY(64) NOT NULL PRIMARY KEY,
+  order_no VARCHAR(64) NOT NULL,
+  session_id BIGINT UNSIGNED NOT NULL,
+  session_version BIGINT UNSIGNED NOT NULL,
+  accepted_at DATETIME(3) NOT NULL,
+  command_digest BINARY(32) NOT NULL,
+  command_snapshot JSON NOT NULL,
+  reservation_no VARCHAR(64) NULL,
+  UNIQUE KEY uk_link_order(order_no),
+  UNIQUE KEY uk_link_reservation(reservation_no),
+  CONSTRAINT fk_link_order FOREIGN KEY (order_no) REFERENCES order_main(order_no)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE seckill_stream_quarantine (
+  session_id BIGINT UNSIGNED NOT NULL,
+  epoch BIGINT UNSIGNED NOT NULL,
+  stream_id VARBINARY(64) NOT NULL,
+  message_digest BINARY(32) NOT NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY(session_id,epoch,stream_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+```
+
+00022 将 order_item.spu_no、sku_no 调整为可空，仅所属 order_main.order_type 为 SECKILL 可缺失。MySQL 8.0.12 使用 BEFORE INSERT 和 BEFORE UPDATE 触发器校验，订单类型创建后不可变。普通订单仍须写入两个非空编号。秒杀行保留 spu_id、sku_id 和名称，规格保存在同事务 order_seckill_link.command_snapshot.sku_snapshot.attributes。
+
+### SEC-005 恢复字段
+
+00023 复用请求状态、持久限购、Inbox 与 worker_tasks。rebuild_until 非空表示暂停，恢复者以 epoch 为写入令牌，重建租约过期后须再推进代次。close_epoch 固定首次停回流版本，drained_at 标记全部 SKU 清退，settled_at 标记无在途、无未确认消息且满足延迟清理条件。return_pending 与释放限购同事务置位，回补确认后清除，未完成不设过期。按请求号和原代生成回补任务。
+```sql
+ALTER TABLE seckill_session
+ ADD COLUMN rebuild_until DATETIME(3) NULL,
+ ADD COLUMN close_epoch BIGINT UNSIGNED NULL,
+ ADD COLUMN drained_at DATETIME(3) NULL,
+ ADD COLUMN settled_at DATETIME(3) NULL,
+ ADD KEY idx_session_maintenance(settled_at,id);
+ALTER TABLE seckill_request ADD COLUMN return_pending TINYINT UNSIGNED NOT NULL DEFAULT 0, ADD KEY idx_transport(session_id,epoch,status);
+```

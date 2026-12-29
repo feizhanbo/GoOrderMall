@@ -7,14 +7,16 @@ import (
 )
 
 type Input struct {
-	Scene     string // REGISTER, LOGIN, REFRESH, ORDER_CREATE
-	Realm     string // USER, ADMIN
-	Account   string // LOGIN only; normalized by risk as well
-	IP        string
-	UserID    uint64 // trusted user identity only, never an administrator ID
-	DeviceID  string // trusted device identity; never an arbitrary client header
-	RequestID string
-	TraceID   string
+	Scene      string // REGISTER, LOGIN, REFRESH, ORDER_CREATE, SECKILL
+	SessionID  uint64
+	RequestKey string
+	Realm      string // USER, ADMIN
+	Account    string // LOGIN only; normalized by risk as well
+	IP         string
+	UserID     uint64 // trusted user identity only, never an administrator ID
+	DeviceID   string // trusted device identity; never an arbitrary client header
+	RequestID  string
+	TraceID    string
 }
 type Attempt struct {
 	ID    string

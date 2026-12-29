@@ -43,11 +43,19 @@ func parseNotice(raw []byte) (domain.Notice, error) {
 			}
 			continue
 		}
+		limit := 64
+		if name == "channel_event_id" || name == "channel_trade_no" || name == "channel_refund_no" {
+			limit = 128
+		}
 		var v string
-		if d.Decode(&v) != nil || strings.TrimSpace(v) == "" || utf8.RuneCountInString(v) > 64 {
+		if d.Decode(&v) != nil || strings.TrimSpace(v) == "" || utf8.RuneCountInString(v) > limit {
 			return n, domain.Invalid
 		}
 		switch name {
+		case "refund_no":
+			n.Refund = v
+		case "channel_refund_no":
+			n.ChannelRefund = v
 		case "channel_event_id":
 			n.Event = v
 		case "payment_no":
@@ -78,49 +86,61 @@ func parseNotice(raw []byte) (domain.Notice, error) {
 			return n, domain.Invalid
 		}
 	}
-	if _, e := d.Token(); e != nil || len(seen) != 11 || d.Decode(new(any)) != io.EOF {
+	if _, e := d.Token(); e != nil || (len(seen) != 11 || n.Refund != "" || n.ChannelRefund != "") && (len(seen) != 13 || n.Refund == "" || n.ChannelRefund == "") || d.Decode(new(any)) != io.EOF {
 		return n, domain.Invalid
 	}
 	return n, nil
 }
 func Callback(r *gin.Engine, s db.Store, key string) {
-	r.POST(domain.Path, func(c *gin.Context) {
-		var id [16]byte
-		if _, e := rand.Read(id[:]); e != nil {
-			c.AbortWithStatus(503)
-			return
-		}
-		fail := func(st int, code string) {
-			_, b := contract.ErrorResponse(contract.CommonError("VALIDATION_ERROR"), hex.EncodeToString(id[:]), domain.Now())
-			b.Code = code
-			b.Message = "支付通知未受理"
-			c.JSON(st, b)
-		}
-		raw, e := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, 65536))
-		if e != nil || c.ContentType() != "application/json" || c.Request.URL.RawQuery != "" {
-			fail(400, "VALIDATION_ERROR")
-			return
-		}
-		stamp := c.GetHeader("X-Mock-Timestamp")
-		if _, e = time.Parse(layout, stamp); e != nil || len(c.Request.Header.Values("X-Mock-Timestamp")) != 1 || len(c.Request.Header.Values("X-Mock-Signature")) != 1 || !hmac.Equal([]byte(domain.Sign(key, stamp, raw)), []byte(c.GetHeader("X-Mock-Signature"))) {
-			fail(401, "INVALID_SIGNATURE")
-			return
-		}
-		n, e := parseNotice(raw)
-		if e != nil {
-			fail(400, "VALIDATION_ERROR")
-			return
-		}
-		e = s.Callback(c.Request.Context(), n)
-		switch {
-		case e == nil:
-			c.JSON(200, gin.H{"code": "SUCCESS"})
-		case errors.Is(e, domain.Missing):
-			fail(404, "RESOURCE_NOT_FOUND")
-		case errors.Is(e, domain.Mismatch), errors.Is(e, domain.Collision):
-			fail(409, e.Error())
-		default:
-			fail(503, "SERVICE_UNAVAILABLE")
-		}
-	})
+	register := func(path string) {
+		r.POST(path, func(c *gin.Context) {
+			var id [16]byte
+			if _, e := rand.Read(id[:]); e != nil {
+				c.AbortWithStatus(503)
+				return
+			}
+			fail := func(st int, code string) {
+				_, b := contract.ErrorResponse(contract.CommonError("VALIDATION_ERROR"), hex.EncodeToString(id[:]), domain.Now())
+				b.Code = code
+				b.Message = "支付通知未受理"
+				c.JSON(st, b)
+			}
+			raw, e := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, 65536))
+			if e != nil || c.ContentType() != "application/json" || c.Request.URL.RawQuery != "" {
+				fail(400, "VALIDATION_ERROR")
+				return
+			}
+			stamp := c.GetHeader("X-Mock-Timestamp")
+			if _, e = time.Parse(layout, stamp); e != nil || len(c.Request.Header.Values("X-Mock-Timestamp")) != 1 || len(c.Request.Header.Values("X-Mock-Signature")) != 1 || !hmac.Equal([]byte(domain.SignPath(key, stamp, path, raw)), []byte(c.GetHeader("X-Mock-Signature"))) {
+				fail(401, "INVALID_SIGNATURE")
+				return
+			}
+			n, e := parseNotice(raw)
+			if e != nil {
+				fail(400, "VALIDATION_ERROR")
+				return
+			}
+			if (path == domain.RefundPath) != (n.Refund != "") {
+				fail(400, "VALIDATION_ERROR")
+				return
+			}
+			if n.Refund != "" {
+				e = s.RefundCallback(c.Request.Context(), n)
+			} else {
+				e = s.Callback(c.Request.Context(), n)
+			}
+			switch {
+			case e == nil:
+				c.JSON(200, gin.H{"code": "SUCCESS"})
+			case errors.Is(e, domain.Missing):
+				fail(404, "RESOURCE_NOT_FOUND")
+			case errors.Is(e, domain.Mismatch), errors.Is(e, domain.Collision):
+				fail(409, e.Error())
+			default:
+				fail(503, "SERVICE_UNAVAILABLE")
+			}
+		})
+	}
+	register(domain.Path)
+	register(domain.RefundPath)
 }

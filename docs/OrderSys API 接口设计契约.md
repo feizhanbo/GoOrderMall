@@ -403,10 +403,10 @@ PATCH 修改状态。
 抢购请求必需 `Idempotency-Key`：
 
 ``` json
-{"sku_id": "30001", "quantity": 1}
+{"sku_id":"30001","quantity":1,"address_id":"90001","session_version":"3"}
 ```
 
-成功受理返回 202：
+首次成功受理返回 202，以下为公共成功响应的 data：
 
 ``` json
 {
@@ -419,7 +419,7 @@ PATCH 修改状态。
 202 仅表示通过准入并进入异步处理，不代表订单创建成功。user_id 从 Token
 获取，客户端不得提交秒杀价格、配额或库存。
 
-查询结果：
+查询结果的 data：
 
 ``` json
 {
@@ -456,6 +456,23 @@ PATCH 修改状态。
 
 发布活动前必须完成库存配额划拨和 Redis 预热；管理端不得直接修改 Redis
 库存。
+
+### 11.1 SEC-001 冻结边界
+
+[OpenAPI](../api/openapi/seckill.yaml) 和 [DTO](../api/schemas/seckill.json) 按 x-implemented-task 标明活动管理和查询的 8 个接口，默认关闭。抢购提交和本人结果查询仅在 test 环境且 seckill.enabled、seckill.admission 均开启时注册。Worker 显式开启 seckill.consume 后自动消费，依赖订单与 MOCK 支付。首次提交仍返回 202，查询和重放可见 PROCESSING、ORDER_CREATED 及订单号。指标和异常查询随活动接口启用，仅超级管理员可访问。指标反映当前传输代次的 Pending 和数据库请求状态，异常查询排除 PREPARED、REJECTED，按 ID 倒序分页，不返回地址、支付信息或消息原文。ID 与版本为正整数字符串，校验 uint64 范围；时间 UTC 毫秒。用户接口使用 UserBearer，管理接口使用 AdminBearer。分页沿用公共规范。活动列表和详情只展示已发布配置，场次返回 session_version、价格、计划配额和每人限购，不承诺实时可用。
+
+- POST 抢购只接收示例四字段。本人显式地址、场次 SKU、场次版本及数量 1～999 必填。未知字段、客户端价格、身份或配额、缺失或重复 UUID 请求头均 400。未登录 401，黑名单 403，越权地址、他人请求和资源不存在统一 404。风控阈值、时间边界和快照见核心业务 §8。
+- 同用户同场次同键异摘要 409 IDEMPOTENCY_CONFLICT。已受理同摘要重放 200 返回当前 Result，不再验证已变化的活动或地址。准备中或提交未明 503 SYSTEM_BUSY，保持原键重试。GET 以认证用户和 request_no 读主库，已受理尚未消费也能 200。仅 ORDER_CREATED 返回 order_no。FAILED 有失败原因，补偿完成仍保留原因。结果从不暴露地址或内部异常。
+- 409 包括 SECKILL_VERSION_CONFLICT、SECKILL_STATE_CONFLICT、SECKILL_SOLD_OUT、SECKILL_LIMIT_EXCEEDED。422 包括 SECKILL_NOT_STARTED、SECKILL_ENDED（含停用）、SKU_NOT_AVAILABLE、PRODUCT_OFF_SHELF、AMOUNT_OVERFLOW。限流 429 RATE_LIMITED，依赖故障 503，内部不变量异常 500。数量、状态和金额均需在服务端复核。
+- 仅 SUPER_ADMIN 管理，其他角色 403。管理写要求 reason、UUID 键和可靠审计。以管理员＋操作＋资源＋键防重，摘要含正文，重放 200，冲突 409。新建活动/场次 201，PATCH 同时替换草稿名称和时间。创建场次一次提交 SKU 配置。版本对应父活动，冲突重新读取。发布 202 仅表示预热任务已落库，已发布状态须待校验成功后可见。停用 200 表示已阻断新受理。指标按场次统计当前各状态请求数及 Stream Pending，异常查询支持场次、请求号、状态筛选。
+- 订单列表筛选及订单响应允许 NORMAL、SECKILL。支付、关单与退款路径支持已关联的 SECKILL，普通创建请求只允许 NORMAL。库存按预占来源处理。沿用原交易事件，不给已有 v1 增加必填字段。活动管理写入 AdminOperationRecorded.v1，producer 和 module 为 seckill，目标为 SeckillActivity 或 SeckillSession，after_data 仅含目标版本字符串。
+
+### 11.2 内部协议
+
+- SEC-004 将完整 v1 信封编码为 JSON 放入 Redis Stream 的 event 字段，键为 `ordersys:seckill:{场次ID}:epoch值:requests`。同槽预热哈希以 request:请求号 保存 Stream ID 或拒绝标记。查证任务 seckill.verify.v1 的 biz_key 为请求号，payload 仅含 request_no。
+- Lua XADD 写入 [SeckillRequestAccepted.v1](../api/events/seckill-request-accepted.v1.json)，按场次和 epoch 组队，组名 seckill-order-v1。aggregate_id 为 request_no，trace_id 非空。队列只携带快照关联，snapshot_digest 为固定顺序规范化身份、场次和版本、SKU、数量、地址快照、商品快照、单价与币种的 SHA-256 小写十六进制，不含 epoch。仅同原号 DB 已受理且摘要匹配才执行。重建沿用原 event_id 和初始 occurred_at，epoch 为传输代次。occurred_at 使用原准备记录 created_at，accepted_at 使用数据库受理时间。快照摘要输入按 CreateOrderCommand 的身份、场次、版本、SKU、数量、地址、商品、单价、币种顺序组成 JSON 数组，UTF-8 紧凑编码，对象按键排序，保留 null，金额和数量用十进制整数。
+- Order.CreateSeckillOrder 通过公开 Go api 接收可信命令，参数见核心业务 §8.5 和 DTO CreateOrderCommand，仅内部调用。Order 按 request_no 返回唯一订单，预占和释放不由 Seckill 直写。Seckill 关联待支付订单后同事务 Outbox 发布 [SeckillOrderCreated.v1](../api/events/seckill-order-created.v1.json)，路由 seckill.order.created.v1，aggregate_id 为 request_no，event_id 独立，供通知消费。创建失败通过请求状态可查。
+- 内部消息和命令的身份、金额、版本、数量必须与原请求一致。非 v1 不按 v1 处理。结果事件按事件号防重、业务号防重复效果。重复或乱序支付、关闭、释放事件按核心业务 §8.7 核对。
 
 ## 12. 积分与等级 API
 
@@ -705,11 +722,11 @@ type InventoryService interface {
   调用方             目标           能力
   ------------------ -------------- ------------------------------
   Order              Product        查询 SKU、价格和快照
-  Order              Inventory      普通库存预占、确认、释放
+  Order              Inventory      普通及秒杀预占、确认、释放
   Order              Point          S5 才接入积分冻结、消费、释放
   入口与 Order        Payment        入口创建支付，Order 内部关单查证
   Seckill            Risk           风控校验
-  Seckill            Inventory      秒杀配额预占、释放
+  Seckill            Inventory      秒杀划拨、停用清退和查询
   Seckill            Order          创建秒杀订单
   Lottery            Level          查询等级和权重快照
   Lottery            Point          中奖积分发放
@@ -853,8 +870,8 @@ OpenAPI、Go DTO、Handler 行为和测试必须一致。
   API-03   S2 单仓 DEFAULT                   商品、结算、订单
   API-04   S2 不开放优惠券及满减          结算、订单
   API-05   S2 禁止抵扣，S5 定比例及上限     结算、订单
-  API-06   秒杀是否允许积分抵扣             秒杀下单
-  API-07   秒杀限购及取消后额度恢复规则     秒杀、取消
+  API-06   秒杀首期禁用积分（§11）             秒杀下单
+  API-07   未支付恢复、已购不恢复（§11）     秒杀、取消
   API-08   S2 MOCK / TEST，真实渠道留 OPS-006           支付、回调
   API-09   普通售后仅超级管理员审核             退款
   API-10   消费贡献计算口径                 等级
@@ -1017,6 +1034,7 @@ admin.enabled 显式启用 POST /admin/api/v1/auth/login、refresh、logout 及 
 | [OrderCreated](../api/events/order-created.v1.json) | order / Order / order_no | 首次待支付，用户、预占、应付及截止来自订单。保留事实，不触发二次预占 |
 | [PaymentSucceeded](../api/events/payment-succeeded.v1.json) | payment / Payment / payment_no | payment_trade 的独立渠道成功事实、金额及实付时间。Order 按 gate 候选和关单规则裁决 |
 | [OrderPaid](../api/events/order-paid.v1.json) | order / Order / order_no | winning_payment_no 映射 payment_no，携带原预占和付款快照。Inventory 确认一次 |
+| [OrderCloseRequested](../api/events/order-close-requested.v1.json) | order / Order / order_no | 关单原因、预占号、用户和币种。仅唤醒订单关单任务 |
 | [OrderClosed](../api/events/order-closed.v1.json) | order / Order / order_no | 原因、关闭时间、预占号。不得触发重复释放 |
 | [RefundSucceeded](../api/events/refund-succeeded.v1.json) | payment / Refund / refund_no | 原渠道交易、退款种类、金额和成功时间。仅 Order 入账，不直接驱动库存或等级 |
 
@@ -1037,3 +1055,41 @@ admin.enabled 显式启用 POST /admin/api/v1/auth/login、refresh、logout 及 
 ### TRD-005 支付回调已接入
 
 POST /callbacks/v1/payments/MOCK 仅 local、test 显式启用。应用标识 ordersys，商户 ordersys-mock，使用独立回调密钥。签名按上文三段规则验证，时间戳为 UTC 毫秒，事件 ID 和业务摘要决定幂等。成功或同事实重放返回 200 及 `{"code":"SUCCESS"}`。非法输入 400，签名无效 401，支付不存在 404，金额币种不符或事件冲突 409，存储不可用 503。支付成功后可查询订单 paid_at 和 refund_deadline。退款回调未开放。
+
+### TRD-006 取消与支付异常
+
+本人 POST /api/v1/orders/{order_no}/cancel 必填 UUID Idempotency-Key，允许无正文、空对象或仅含 1～500 字且非纯空白的 reason。用户、订单、键共同定位本操作。同键同内容返回 200 当前 State，异内容返回 409 IDEMPOTENCY_CONFLICT。首次仅待付受理 202，其他状态返回 409 ORDER_STATUS_CONFLICT，非本人及不存在均为 404。截止时刻起可由 Worker 受理超时关闭，已受理原因不可覆盖。关闭后 State 含 closed_at，已建系统退款单的关单显示 refund_status=PENDING，执行结果由 TRD-007 接入。
+
+GET /admin/api/v1/orders/{order_no}/exceptions 使用 AdminBearer 并实时校验 SUPER_ADMIN，按创建时间和 ID 倒序分页。OPEN 等待登记退款，REFUND_CREATED 含 refund_no。异常类型包括 LATE_PAYMENT、AMOUNT_MISMATCH、NON_WINNER、ORDER_STATE。响应不含渠道流水号及原始通知。
+
+### TRD-007 退款接口已接入
+
+见 [交易 OpenAPI](../api/openapi/trade.yaml) 标记 TRD-007 的十个操作。S2 沿用显式启用 MOCK 的 local/test 环境。用户申请、订单退款列表和本人退款详情按登录身份隔离，管理列表、审核、主动查询、单次重试和模拟控制实时校验 SUPER_ADMIN。申请与审核通过返回 202，拒绝返回 200。查询及受控重试首次受理返回 202，原键重放返回 200。拒绝说明供本人查看，内部备注仅出现在授权管理响应。
+
+POST /callbacks/v1/refunds/MOCK 采用 §4.4 签名，channel_refund_no 对应当前或历史渠道尝试，channel_trade_no 为原扣款。与支付共享渠道事件唯一域，重复已提交事实应答 200。无效签名 401、关联或金额冲突 409、可恢复存储故障 503。管理审计新增 order 和 payment 下的 RefundOperation，摘要仅含退款号及适用的模拟场景。关单异常创建退款后按异步投影展示进度，状态 REFUND_SUCCEEDED 或 REFUND_FAILED 分别表示已退或需跟进。
+
+### REL-001 管理失败队列
+
+详见 [可靠性 OpenAPI](../api/openapi/reliability.yaml)。沿用 AdminBearer、统一响应和 UTC 毫秒时间。三个入口实时校验 tasks.manage，仅 SUPER_ADMIN 有权。未认证 401，权限不足 403，参数错误 400，记录不存在 404，设施不可用 503。
+
+- GET /admin/api/v1/tasks 按创建时间及定位号倒序，page 默认 1、page_size 默认 20 且不超过 100。可按 source 过滤 WORKER、CONSUMER 或 OUTBOX。只列终止失败和已经授权的记录。GET /admin/api/v1/tasks/{task_no} 返回同结构详情。task_no 为管理定位号 T 或 O 加正整数，original_no 为原任务号或事件号。返回来源、类型、业务编号、状态、累计尝试、固定错误类别、创建时间和可用的下次运行时间。禁止返回 payload、凭据或原始错误。
+- next_action 为 RETRY 可申请一次、WAIT 等待执行、VERIFY 原号查证、INVESTIGATE 排查或 NONE 已完成。POST /admin/api/v1/tasks/{task_no}/retry 只接受 JSON reason 字段（1～500 字，非纯空白），必填 UUID Idempotency-Key。同管理员同键绑定定位号和原因。首次 202，原请求重放 200，均返回 task_no 和 accepted=true，表示授权已登记。异内容冲突 409 IDEMPOTENCY_CONFLICT，不满足条件 409 TASK_RETRY_FORBIDDEN。不能修改原业务输入、金额或状态。
+- 审计日志 module 查询新增 tasks，任务授权快照只允许 task_no。
+
+### REL-002 内部查询
+
+仅提供 Payment api.ReconciliationReader.Reconciliation(ctx, kind, no)，kind 为 PAYMENT 或 REFUND，no 为支付号或退款号。按当前环境精确查询每次渠道尝试的最新结论，包含原请求号、双方状态、可空金额（分）、原因、处置状态、首次差异时间与检查时间。无记录返回空结果。Order api.FundsReader 仅供内部批量只读核实。不新增管理 HTTP、OpenAPI 操作或事件类型。
+
+### REL-003 巡检跟进
+
+仅 SUPER_ADMIN 通过 tasks.manage 访问。契约见 api/openapi/reliability.yaml。
+
+- GET /admin/api/v1/inspections 按 page、page_size 分页，返回 OPEN、RECHECK、RESOLVED 的业务号、规则、责任模块、时间、证据和处理建议。
+- GET /admin/api/v1/inspections/{issue_id} 返回差异与按写入顺序排列的历史，包含处理人、原因与复核证据。
+- POST /admin/api/v1/inspections/{issue_id}/recheck 仅对 OPEN 登记 reason 并要求 Idempotency-Key，首次 202，同一管理员同键同内容重放 200，键冲突或状态不允许 409。处理历史与 AdminOperationRecorded.v1 同事务，操作 inspection.recheck、对象 InspectionReview、after_data 仅含字符串 issue_id。受理后异步查证，无强制关闭或修账入口。
+
+### SEC-003 内部 Go 配额与限购能力
+
+未增加 HTTP。Inventory 的 api.QuotaService 接受 DEFAULT、场次与 SKU 组成的 QuotaKey，提供 AllocateQuota、QueryQuota、StopReturn、DrainQuota。ReserveQuota 在 §11.2 所述关联号之外携带可信 UserID，供 OrderPaid 校验。QueryReservation 按 request_no 查原预占，明确不足时返回 REJECTED 且 ReserveQuota 重放仍返回 ErrInsufficient。ConfirmQuota 和 ReleaseQuota 同时核对请求号、订单号、预占号。操作回执含配额流水号、版本，释放去向为 QUOTA 或 STOCK。操作键冲突 ErrConflict，反向终态 ErrTerminal，未查到为 ErrMissing，未查到不代表可释放。
+
+Seckill 的 api.Limits 提供 HoldLimit、PurchaseLimit、ReleaseLimit、QueryLimit 和 QueryBalance。前四项按 request_no 识别操作，余额按场次、SKU 和用户读取。持有上限来自可信配置，拒绝同一余额行换上限。已购必须绑定订单号，未成单释放可空。超额返回 ErrExceeded，不写入限购占用。后续受理在 Seckill 自有事务中复用 Tx.Hold，不能开启第二个独立提交的限购事务。

@@ -52,6 +52,7 @@ def events():
     fixtures = {
         "OrderCreated": dict(order, payable_amount=120, payment_deadline=TIME),
         "OrderPaid": dict(order, paid_amount=120, paid_at=TIME, payment_no="P1"),
+        "OrderCloseRequested": dict(order, close_reason="TIMEOUT"),
         "OrderClosed": dict(order, close_reason="TIMEOUT", closed_at=TIME),
         "PaymentSucceeded": dict(trade, amount=120, paid_at=TIME),
         "RefundSucceeded": dict(trade, refund_no="F1", refund_kind="USER",

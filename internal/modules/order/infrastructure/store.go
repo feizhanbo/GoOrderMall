@@ -40,7 +40,7 @@ func One(r sql.Result, e error) error {
 func (s Store) Check(ctx context.Context) error {
 	ctx, c := context.WithTimeout(ctx, s.Timeout)
 	defer c()
-	for _, q := range []string{"SELECT quote_id,items_snapshot FROM order_quote", "SELECT " + columns + " FROM order_main", "SELECT source_version FROM order_item", "SELECT to_status FROM order_status_log", "SELECT task_key FROM worker_tasks", "SELECT event_id FROM outbox_events"} {
+	for _, q := range []string{"SELECT request_digest FROM order_cancel_key", "SELECT quote_id,items_snapshot FROM order_quote", "SELECT " + columns + " FROM order_main", "SELECT source_version FROM order_item", "SELECT to_status FROM order_status_log", "SELECT task_key FROM worker_tasks", "SELECT event_id FROM outbox_events"} {
 		r, e := s.DB.QueryContext(ctx, q+" LIMIT 0")
 		if e != nil {
 			return e
