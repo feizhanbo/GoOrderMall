@@ -10,7 +10,7 @@ func TestInvalidSubmit(t *testing.T) {
 	if _, e := decode(strings.NewReader(valid), true); e != nil {
 		t.Fatal(e)
 	}
-	for _, x := range []string{`"items":[],`, `"cart_item_ids":[],`, `"remark":null,`, `"points_to_use":1,`, `"coupon":"free",`, `"payable_amount":1,`, `"Order_type":"NORMAL",`} {
+	for _, x := range []string{`"items":[],`, `"cart_item_ids":[],`, `"remark":null,`, `"points_to_use":-1,`, `"coupon":"free",`, `"payable_amount":1,`, `"Order_type":"NORMAL",`} {
 		if _, e := decode(strings.NewReader("{"+x+valid[1:]), true); e == nil {
 			t.Fatal(x)
 		}

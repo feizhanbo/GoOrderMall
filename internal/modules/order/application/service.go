@@ -89,6 +89,9 @@ func (s Service) price(ctx context.Context, uid uint64, r domain.Request) (domai
 		x.Image = v.MainImage
 	}
 	q, e = domain.Price(items)
+	if e == nil {
+		e = domain.Deduct(&q, items, r.Points)
+	}
 	if e != nil && s.Log != nil {
 		s.Log.Log("error", "order amount invalid", map[string]any{"code": e.Error(), "user_id": uid})
 	}

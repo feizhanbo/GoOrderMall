@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "allOf": [
+    {
+      "$ref": "envelope.json"
+    },
+    {
+      "properties": {
+        "event_type": {
+          "const": "PointFreezeReleased"
+        },
+        "producer": {
+          "const": "point"
+        },
+        "event_version": {
+          "const": 1
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "ledger_no": {
+              "type": "string",
+              "minLength": 1
+            },
+            "user_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "biz_type": {
+              "type": "string",
+              "minLength": 1
+            },
+            "biz_no": {
+              "type": "string",
+              "minLength": 1
+            },
+            "points": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "freeze_no": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "ledger_no",
+            "user_id",
+            "biz_type",
+            "biz_no",
+            "points",
+            "freeze_no"
+          ],
+          "additionalProperties": false
+        }
+      }
+    }
+  ]
+}

@@ -13,6 +13,8 @@ import (
 	carthttp "ordersys/internal/modules/cart/transport/http"
 	inventory "ordersys/internal/modules/inventory/application"
 	inventoryhttp "ordersys/internal/modules/inventory/transport/http"
+	"ordersys/internal/modules/level"
+	levelhttp "ordersys/internal/modules/level/transport/http"
 	order "ordersys/internal/modules/order/application"
 	orderdb "ordersys/internal/modules/order/infrastructure"
 	orderhttp "ordersys/internal/modules/order/transport/http"
@@ -20,6 +22,9 @@ import (
 	paydb "ordersys/internal/modules/payment/infrastructure"
 	"ordersys/internal/modules/payment/mock"
 	payhttp "ordersys/internal/modules/payment/transport/http"
+	point "ordersys/internal/modules/point/application"
+	pointdb "ordersys/internal/modules/point/infrastructure"
+	pointhttp "ordersys/internal/modules/point/transport/http"
 	product "ordersys/internal/modules/product/application"
 	cache "ordersys/internal/modules/product/infrastructure"
 	producthttp "ordersys/internal/modules/product/transport/http"
@@ -99,6 +104,8 @@ func attachAuth(ctx context.Context, c config.Config, d *dependencies, r *gin.En
 			return e
 		}
 		userhttp.Register(r, users, resolver)
+		levelhttp.Register(userhttp.Authenticated(r, users), level.Service{DB: d.db, Timeout: c.DependencyTimeout})
+		pointhttp.Register(userhttp.Authenticated(r, users), point.Service{Store: pointdb.Store{DB: d.db}, Timeout: c.DependencyTimeout})
 	}
 	if c.Admin.Enabled {
 		admins, e = admin.New(ctx, d.db, []byte(c.Admin.SigningKey), risks, c.Admin.Timeout)
@@ -110,6 +117,7 @@ func attachAuth(ctx context.Context, c config.Config, d *dependencies, r *gin.En
 			return e
 		}
 		adminhttp.Register(r, admins, resolver, audits)
+		levelhttp.RegisterAdmin(adminhttp.Authenticated(r, admins), level.Service{DB: d.db, Timeout: c.DependencyTimeout}, admins)
 		recovery.Register(adminhttp.Authenticated(r, admins), recovery.Store{DB: d.db, Timeout: c.DependencyTimeout}, admins)
 		if c.Order.Enabled {
 			orderhttp.RegisterAdmin(adminhttp.Authenticated(r, admins), order.Recovery{Store: orderdb.Store{DB: d.db, Timeout: c.DependencyTimeout}}, admins)
@@ -148,7 +156,7 @@ func orderRecovery(ctx context.Context, c config.Config, d *dependencies) (order
 	if err := cartStore.Check(checkCtx); err != nil {
 		return order.Recovery{}, err
 	}
-	rec := order.Recovery{Store: orderdb.Store{DB: d.db, Timeout: c.DependencyTimeout}, Inventory: inv, Cart: cartStore}
+	rec := order.Recovery{Store: orderdb.Store{DB: d.db, Timeout: c.DependencyTimeout}, Inventory: inv, Points: point.Service{Store: pointdb.Store{DB: d.db}, Timeout: c.DependencyTimeout}, Cart: cartStore}
 	return rec, rec.Check(ctx)
 }
 

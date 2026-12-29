@@ -1,0 +1,201 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Account": {
+      "type": "object",
+      "properties": {
+        "available_points": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "frozen_points": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total_earned_points": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total_spent_points": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "available_points",
+        "frozen_points",
+        "total_earned_points",
+        "total_spent_points"
+      ],
+      "additionalProperties": false
+    },
+    "Ledger": {
+      "type": "object",
+      "properties": {
+        "ledger_no": {
+          "type": "string",
+          "minLength": 1
+        },
+        "direction": {
+          "enum": [
+            "GRANT",
+            "FREEZE",
+            "CONSUME",
+            "RELEASE"
+          ]
+        },
+        "amount": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "balance_after": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "available_after": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "frozen_after": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "biz_type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "biz_no": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string"
+        },
+        "created_at": {
+          "$ref": "common.json#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "ledger_no",
+        "direction",
+        "amount",
+        "balance_after",
+        "available_after",
+        "frozen_after",
+        "biz_type",
+        "biz_no",
+        "description",
+        "created_at"
+      ],
+      "additionalProperties": false
+    },
+    "Page": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Ledger"
+          }
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "page_size": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "items",
+        "total",
+        "page",
+        "page_size"
+      ],
+      "additionalProperties": false
+    },
+    "Preview": {
+      "type": "object",
+      "properties": {
+        "points_used": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "points_deduct_amount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "payable_amount": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "points_used",
+        "points_deduct_amount",
+        "payable_amount"
+      ],
+      "additionalProperties": false
+    },
+    "Level": {
+      "type": "object",
+      "properties": {
+        "level_code": {
+          "enum": [
+            "BASIC",
+            "SILVER",
+            "GOLD",
+            "PLATINUM"
+          ]
+        },
+        "contribution_amount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "contribution_points": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "level_code",
+        "contribution_amount",
+        "contribution_points"
+      ],
+      "additionalProperties": false
+    },
+    "AccountResponse": {
+      "allOf": [
+        {
+          "$ref": "common.json#/$defs/Success"
+        },
+        {
+          "properties": {
+            "data": {
+              "$ref": "#/$defs/Account"
+            }
+          }
+        }
+      ]
+    },
+    "PageResponse": {
+      "allOf": [
+        {
+          "$ref": "common.json#/$defs/Success"
+        },
+        {
+          "properties": {
+            "data": {
+              "$ref": "#/$defs/Page"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

@@ -16,9 +16,9 @@ import (
 
 // Caller holds the application lock. Amounts and line quantities move together.
 func settle(ctx context.Context, t *sql.Tx, no, status, code, trace string, failed time.Time) error {
-	var id, amount, done, paid uint64
+	var id, amount, done, paid, points uint64
 	var deadline time.Time
-	e := t.QueryRowContext(ctx, `SELECT o.id,r.refund_amount,o.refunded_amount,o.paid_amount,o.refund_deadline FROM order_refund r JOIN order_main o ON o.order_no=r.order_no WHERE r.refund_no=? AND o.status='REFUNDING' AND o.refunding_amount=r.refund_amount AND o.winning_payment_no=r.payment_no FOR UPDATE`, no).Scan(&id, &amount, &done, &paid, &deadline)
+	e := t.QueryRowContext(ctx, `SELECT o.id,r.refund_amount,o.refunded_amount,o.paid_amount,r.points_returned,o.refund_deadline FROM order_refund r JOIN order_main o ON o.order_no=r.order_no WHERE r.refund_no=? AND o.status='REFUNDING' AND o.refunding_amount=r.refund_amount AND o.winning_payment_no=r.payment_no FOR UPDATE`, no).Scan(&id, &amount, &done, &paid, &points, &deadline)
 	if e != nil {
 		return e
 	}
@@ -40,11 +40,7 @@ func settle(ctx context.Context, t *sql.Tx, no, status, code, trace string, fail
 		done += amount
 	}
 	next := "PAID"
-	if done == paid {
-		next = "REFUNDED"
-	} else if done > 0 {
-		next = "PARTIALLY_REFUNDED"
-	}
+
 	var count int
 	if e = t.QueryRowContext(ctx, "SELECT COUNT(*) FROM order_refund_item WHERE refund_no=?", no).Scan(&count); e != nil {
 		return e
@@ -58,6 +54,28 @@ func settle(ctx context.Context, t *sql.Tx, no, status, code, trace string, fail
 	}
 	if n, e := r.RowsAffected(); e != nil || count == 0 || n != int64(count) {
 		return domain.ErrUncertain
+	}
+	var remaining, returned uint64
+	if e = t.QueryRowContext(ctx, "SELECT SUM(quantity-refunded_qty),SUM(refunded_qty) FROM order_item WHERE order_id=?", id).Scan(&remaining, &returned); e != nil {
+		return e
+	}
+	if remaining == 0 {
+		if done != paid {
+			return domain.ErrUncertain
+		}
+		next = "REFUNDED"
+	} else if returned > 0 {
+		next = "PARTIALLY_REFUNDED"
+	}
+	if ok && amount > 0 {
+		if e = db.One(t.ExecContext(ctx, "INSERT INTO order_contribution_fact(kind,source_no,order_no,user_id,amount) SELECT 'REFUND',refund_no,order_no,user_id,refund_amount FROM order_refund WHERE refund_no=? AND refund_kind='USER'", no)); e != nil {
+			return e
+		}
+	}
+	if ok && points > 0 {
+		if e = (db.Store{Timeout: 5 * time.Second}).Enqueue(ctx, t, returnPoints, no, trace, db.Now()); e != nil {
+			return e
+		}
 	}
 	if e = db.One(t.ExecContext(ctx, "UPDATE order_main SET status=?,refunded_amount=?,refunding_amount=0,version=version+1 WHERE id=? AND status='REFUNDING'", next, done, id)); e != nil {
 		return e

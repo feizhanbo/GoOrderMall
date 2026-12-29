@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "allOf": [
+    {
+      "$ref": "envelope.json"
+    },
+    {
+      "properties": {
+        "event_type": {
+          "const": "LevelChanged"
+        },
+        "event_version": {
+          "const": 1
+        },
+        "producer": {
+          "const": "level"
+        },
+        "aggregate_type": {
+          "const": "UserLevel"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "user_id": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            },
+            "from_level_code": {
+              "enum": [
+                "BASIC",
+                "SILVER",
+                "GOLD",
+                "PLATINUM"
+              ]
+            },
+            "to_level_code": {
+              "enum": [
+                "BASIC",
+                "SILVER",
+                "GOLD",
+                "PLATINUM"
+              ]
+            },
+            "version": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            },
+            "contribution_amount": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "user_id",
+            "from_level_code",
+            "to_level_code",
+            "version",
+            "contribution_amount"
+          ],
+          "additionalProperties": false
+        }
+      }
+    }
+  ]
+}

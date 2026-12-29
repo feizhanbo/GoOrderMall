@@ -1,0 +1,196 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Rule": {
+      "type": "object",
+      "properties": {
+        "level_code": {
+          "enum": [
+            "BASIC",
+            "SILVER",
+            "GOLD",
+            "PLATINUM"
+          ]
+        },
+        "level_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "min_contribution_points": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "weight": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "level_code",
+        "level_name",
+        "min_contribution_points",
+        "weight"
+      ],
+      "additionalProperties": false
+    },
+    "Snapshot": {
+      "type": "object",
+      "properties": {
+        "level_code": {
+          "enum": [
+            "BASIC",
+            "SILVER",
+            "GOLD",
+            "PLATINUM"
+          ]
+        },
+        "level_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "min_contribution_points": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "weight": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "contribution_amount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "contribution_points": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "next_level": {
+          "type": "object",
+          "properties": {
+            "level_code": {
+              "enum": [
+                "BASIC",
+                "SILVER",
+                "GOLD",
+                "PLATINUM"
+              ]
+            },
+            "level_name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required_contribution_amount": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "remaining_amount": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "level_code",
+            "level_name",
+            "required_contribution_amount",
+            "remaining_amount"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "level_code",
+        "level_name",
+        "min_contribution_points",
+        "weight",
+        "version",
+        "contribution_amount",
+        "contribution_points"
+      ],
+      "additionalProperties": false
+    },
+    "Rules": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "rules": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/Rule"
+          }
+        }
+      },
+      "required": [
+        "version",
+        "rules"
+      ],
+      "additionalProperties": false
+    },
+    "Publish": {
+      "type": "object",
+      "properties": {
+        "expected_version": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "rules": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/Rule"
+          }
+        }
+      },
+      "required": [
+        "expected_version",
+        "reason",
+        "rules"
+      ],
+      "additionalProperties": false
+    },
+    "SnapshotResponse": {
+      "allOf": [
+        {
+          "$ref": "common.json#/$defs/Success"
+        },
+        {
+          "properties": {
+            "data": {
+              "$ref": "#/$defs/Snapshot"
+            }
+          }
+        }
+      ]
+    },
+    "RulesResponse": {
+      "allOf": [
+        {
+          "$ref": "common.json#/$defs/Success"
+        },
+        {
+          "properties": {
+            "data": {
+              "$ref": "#/$defs/Rules"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

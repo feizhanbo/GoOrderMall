@@ -144,7 +144,7 @@ def http_cases(spec):
     line = preview["items"][0]
     test = {
         "Preview": ([cart], [dict(cart, cart_item_ids=["1", "1"]), dict(preview, **cart),
-                            dict(preview, items=[]), dict(preview, points_to_use=1),
+                            dict(preview, items=[]), dict(preview, points_to_use=-1),
                             dict(preview, items=[dict(line, quantity=1000)]),
                             dict(preview, items=[dict(line, sku_id=str(i)) for i in range(201)])]),
         "Submit": ([dict(submit, items=[dict(line, quantity=999)])],
@@ -187,14 +187,14 @@ def field_mapping(spec):
     fields = spec["components"]["schemas"]
     count = 0
     for table, name, aliases, derived in [
-        ("order_main", "Summary", {"currency": "currency_code"}, {"refund_status"}),
+        ("order_main", "Summary", {"currency": "currency_code"}, {"refund_status","points_pending"}),
         ("order_item", "Line", {}, set()),
         ("inventory_stock", "Stock", {}, set()),
         ("payment_order", "Payment", {"currency": "currency_code", "expires_at": "expire_at"},
          {"payment_payload"}),
         ("payment_refund", "Refund", {"amount": "refund_amount", "currency": "currency_code"},
          {"items", "refund_type", "failure_code", "reapply_until", "reject_reason_code", "reject_reason",
-          "payment_no"}),
+          "payment_no","points_returned","points_pending"}),
     ]:
         ddl = database.split("CREATE TABLE " + table + " (")[1].split(") ENGINE")[0]
         for key in fields[name]["properties"].keys() - derived:

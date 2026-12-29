@@ -924,3 +924,11 @@ Payment 依赖 order/api.PaymentReader，订单关单侧通过 payment/api.Servi
 ### TRD-005 支付成功事件链
 
 API 入口接入 MOCK 支付通知。Worker 启动时为 PaymentSucceeded 和 OrderPaid 分别绑定 ordersys.payment.succeeded.v1 与 ordersys.order.paid.v1。Order 通过 payment/api.TradeReader 核验不可变交易和门禁候选，随后单独开启订单事务。Inventory 消费订单事件时只访问自己的预占、库存、流水和公共 Inbox。队列在本地事务成功提交后 ACK，失败保留消息重投。没有接入积分或等级消费者。
+
+## PNT-001 积分边界
+
+Point 持有账户、流水、冻结及资产事实，Level 独立维护净实付贡献。Order 通过公开接口使用积分，Lottery 按奖励号调用 Point 并独占奖励完成事件。秒杀不使用积分抵扣。S5 前三项提前不改变秒杀容量门槛。
+
+## PNT-004、005 接入
+
+Order 通过 Point 公开接口编排冻结、关闭释放和持久结算任务。入口在订单提交后通过两方公开接口向 Level 投递已入账事实，回执丢失允许重放。秒杀下单不抵扣，支付后参与贡献。

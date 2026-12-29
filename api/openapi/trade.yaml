@@ -1817,7 +1817,8 @@ components:
             maxLength: 64
             pattern: \S
           points_to_use:
-            const: 0
+            type: integer
+            minimum: 0
           items:
             type: array
             items:
@@ -1851,7 +1852,8 @@ components:
             maxLength: 64
             pattern: \S
           points_to_use:
-            const: 0
+            type: integer
+            minimum: 0
           cart_item_ids:
             type: array
             items:
@@ -1877,7 +1879,8 @@ components:
             maxLength: 64
             pattern: \S
           points_to_use:
-            const: 0
+            type: integer
+            minimum: 0
           order_type:
             const: NORMAL
           quote_id:
@@ -1925,7 +1928,8 @@ components:
             maxLength: 64
             pattern: \S
           points_to_use:
-            const: 0
+            type: integer
+            minimum: 0
           order_type:
             const: NORMAL
           quote_id:
@@ -2004,8 +2008,11 @@ components:
           maximum: 18446744073709551615
         discount_amount:
           const: 0
+        points_used: {type: integer, minimum: 0}
+        points_pending: {type: boolean}
         points_deduct_amount:
-          const: 0
+          type: integer
+          minimum: 0
         freight_amount:
           const: 0
         payable_amount:
@@ -2150,8 +2157,11 @@ components:
           maximum: 18446744073709551615
         discount_amount:
           const: 0
+        points_used: {type: integer, minimum: 0}
+        points_pending: {type: boolean}
         points_deduct_amount:
-          const: 0
+          type: integer
+          minimum: 0
         freight_amount:
           const: 0
         payable_amount:
@@ -2263,8 +2273,11 @@ components:
           maximum: 18446744073709551615
         discount_amount:
           const: 0
+        points_used: {type: integer, minimum: 0}
+        points_pending: {type: boolean}
         points_deduct_amount:
-          const: 0
+          type: integer
+          minimum: 0
         freight_amount:
           const: 0
         payable_amount:
@@ -2619,9 +2632,11 @@ components:
           enum:
           - USER
           - SYSTEM
+        points_returned: {type: integer, minimum: 0}
+        points_pending: {type: boolean}
         amount:
           type: integer
-          minimum: 1
+          minimum: 0
           maximum: 18446744073709551615
         currency:
           const: CNY
@@ -2646,7 +2661,7 @@ components:
                 maximum: 999
               amount:
                 type: integer
-                minimum: 1
+                minimum: 0
                 maximum: 18446744073709551615
             required:
             - order_item_id
@@ -2751,9 +2766,11 @@ components:
           enum:
           - USER
           - SYSTEM
+        points_returned: {type: integer, minimum: 0}
+        points_pending: {type: boolean}
         amount:
           type: integer
-          minimum: 1
+          minimum: 0
           maximum: 18446744073709551615
         currency:
           const: CNY
@@ -2778,7 +2795,7 @@ components:
                 maximum: 999
               amount:
                 type: integer
-                minimum: 1
+                minimum: 0
                 maximum: 18446744073709551615
             required:
             - order_item_id
@@ -3515,6 +3532,7 @@ components:
                   - QUOTE_USED
                   - PRICE_INCREASED
                   - INVENTORY_INSUFFICIENT
+                  - POINT_INSUFFICIENT
             - if:
                 properties:
                   code:
@@ -3542,6 +3560,7 @@ components:
                   type: string
                   enum:
                   - INVALID_TRADE
+                  - POINT_LIMIT
                   - SKU_NOT_AVAILABLE
                   - PRODUCT_OFF_SHELF
                   - AMOUNT_OVERFLOW

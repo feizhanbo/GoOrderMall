@@ -65,7 +65,7 @@ func (s RefundService) ListRefunds(ctx context.Context, f RefundFilter) (contrac
 	if e = t.QueryRowContext(ctx, "SELECT COUNT(*)"+where, args...).Scan(&p.Total); e != nil {
 		return p, e
 	}
-	rows, e := t.QueryContext(ctx, `SELECT r.refund_no,r.order_no,r.payment_no,r.refund_amount,r.refund_kind,r.status,r.created_at,COALESCE(r.refund_type,''),COALESCE(r.reason,''),COALESCE(r.failure_code,''),r.reapply_until,COALESCE(v.reject_reason_code,''),COALESCE(v.reject_reason,''),COALESCE(v.internal_remark,'')`+where+" ORDER BY r.created_at DESC,r.refund_no DESC LIMIT ? OFFSET ?", append(args, f.Size, (f.Page-1)*f.Size)...)
+	rows, e := t.QueryContext(ctx, `SELECT r.refund_no,r.order_no,r.payment_no,r.refund_amount,r.points_returned,(r.points_returned>0 AND r.status='SUCCEEDED' AND r.points_posted=0),r.refund_kind,r.status,r.created_at,COALESCE(r.refund_type,''),COALESCE(r.reason,''),COALESCE(r.failure_code,''),r.reapply_until,COALESCE(v.reject_reason_code,''),COALESCE(v.reject_reason,''),COALESCE(v.internal_remark,'')`+where+" ORDER BY r.created_at DESC,r.refund_no DESC LIMIT ? OFFSET ?", append(args, f.Size, (f.Page-1)*f.Size)...)
 	if e != nil {
 		return p, e
 	}
@@ -74,7 +74,7 @@ func (s RefundService) ListRefunds(ctx context.Context, f RefundFilter) (contrac
 	for rows.Next() {
 		var r Refund
 		var until sql.NullTime
-		if e = rows.Scan(&r.No, &r.Order, &r.Payment, &r.Amount, &r.Kind, &r.Status, &r.Created.Time, &r.Type, &r.Reason, &r.Failure, &until, &r.Code, &r.Reject, &r.Remark); e != nil {
+		if e = rows.Scan(&r.No, &r.Order, &r.Payment, &r.Amount, &r.Points, &r.Pending, &r.Kind, &r.Status, &r.Created.Time, &r.Type, &r.Reason, &r.Failure, &until, &r.Code, &r.Reject, &r.Remark); e != nil {
 			return p, e
 		}
 		if until.Valid {
@@ -134,8 +134,9 @@ func (s RefundService) Review(ctx context.Context, a audit.RefundActor, no, acti
 		return r, 0, e
 	}
 	defer t.Rollback()
+	var amount, points uint64
 	var status, kind string
-	e = t.QueryRowContext(ctx, "SELECT status,refund_kind FROM order_refund WHERE refund_no=? FOR UPDATE", no).Scan(&status, &kind)
+	e = t.QueryRowContext(ctx, "SELECT status,refund_kind,refund_amount,points_returned FROM order_refund WHERE refund_no=? FOR UPDATE", no).Scan(&status, &kind, &amount, &points)
 	if errors.Is(e, sql.ErrNoRows) {
 		return r, 0, domain.Fail("RESOURCE_NOT_FOUND")
 	}
@@ -166,6 +167,10 @@ func (s RefundService) Review(ctx context.Context, a audit.RefundActor, no, acti
 		st = 200
 		reason = d.Reject
 		if e = settle(ctx, t, no, "REJECTED", "", a.Trace, time.Time{}); e != nil {
+			return r, 0, e
+		}
+	} else if action == "approve" && amount == 0 && points > 0 {
+		if e = settle(ctx, t, no, "SUCCEEDED", "", a.Trace, time.Time{}); e != nil {
 			return r, 0, e
 		}
 	} else if action == "approve" {

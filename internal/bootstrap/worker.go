@@ -10,11 +10,13 @@ import (
 	inventory "ordersys/internal/modules/inventory/api"
 	invapp "ordersys/internal/modules/inventory/application"
 	invdb "ordersys/internal/modules/inventory/infrastructure"
+	"ordersys/internal/modules/level"
 	orderapp "ordersys/internal/modules/order/application"
 	orderdb "ordersys/internal/modules/order/infrastructure"
 	pay "ordersys/internal/modules/payment/application"
 	paydb "ordersys/internal/modules/payment/infrastructure"
 	"ordersys/internal/modules/payment/mock"
+	pointdb "ordersys/internal/modules/point/infrastructure"
 	products "ordersys/internal/modules/product/application"
 	sec "ordersys/internal/modules/seckill/application"
 	secdb "ordersys/internal/modules/seckill/infrastructure"
@@ -151,8 +153,28 @@ func RunWorkerWithTasks(ctx context.Context, cfg config.Config, log *logger.Logg
 			go func() { defer wg.Done(); svc.Run(ctx) }()
 		}
 		if cfg.Order.Enabled {
-			scanner := inspection.Scanner{Timeout: cfg.DependencyTimeout, Inventory: invdb.Store{DB: deps.db}, Orders: orderdb.Store{DB: deps.db, Timeout: cfg.DependencyTimeout}, Payments: paydb.Store{DB: deps.db, Timeout: cfg.DependencyTimeout, Env: cfg.Env}, Journal: journal.Store{DB: deps.db, Timeout: cfg.DependencyTimeout}, Log: log}
-			for _, stream := range []string{"inventory", "order"} {
+			levels := level.Service{DB: deps.db, Timeout: cfg.DependencyTimeout}
+			source := orderdb.Store{DB: deps.db, Timeout: cfg.DependencyTimeout}
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for ctx.Err() == nil {
+					ok, err := levels.Deliver(ctx, source)
+					if err != nil && ctx.Err() == nil {
+						log.Log("warn", "membership contribution deferred", map[string]any{"module": "level"})
+					}
+					if ok && err == nil {
+						continue
+					}
+					select {
+					case <-ctx.Done():
+						return
+					case <-time.After(time.Second):
+					}
+				}
+			}()
+			scanner := inspection.Scanner{Levels: levels, Points: pointdb.Store{DB: deps.db}, Timeout: cfg.DependencyTimeout, Inventory: invdb.Store{DB: deps.db}, Orders: orderdb.Store{DB: deps.db, Timeout: cfg.DependencyTimeout}, Payments: paydb.Store{DB: deps.db, Timeout: cfg.DependencyTimeout, Env: cfg.Env}, Journal: journal.Store{DB: deps.db, Timeout: cfg.DependencyTimeout}, Log: log}
+			for _, stream := range []string{"inventory", "order", "point", "level"} {
 				stream := stream
 				wg.Add(1)
 				go func() {
@@ -215,6 +237,12 @@ func RunWorkerWithTasks(ctx context.Context, cfg config.Config, log *logger.Logg
 			}()
 			if cfg.Seckill.Consume {
 				if err = mq.DeclareSubscription(ctx, "ordersys.seckill.order.created.v1", "seckill.order.created.v1"); err != nil {
+					return err
+				}
+			}
+			// Durable destinations are provisioned before the mandatory relay starts.
+			for _, route := range []string{"point.granted.v1", "point.freeze.consumed.v1", "point.freeze.released.v1", "level.changed.v1"} {
+				if err = mq.DeclareSubscription(ctx, "ordersys."+route, route); err != nil {
 					return err
 				}
 			}

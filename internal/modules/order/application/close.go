@@ -172,6 +172,14 @@ func (s Closing) Finish(ctx context.Context, no, trace string) error {
 	if held != inv.Released {
 		return domain.ErrUncertain
 	}
+	if m.Used > 0 {
+		if s.Points == nil || m.Freeze == "" {
+			return domain.ErrUncertain
+		}
+		if _, e = s.Points.Release(ctx, m.Freeze); e != nil {
+			return e
+		}
+	}
 	_, e = s.advance(ctx, m, res, why, trace, true)
 	return e
 }

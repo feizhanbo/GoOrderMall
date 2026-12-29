@@ -11,9 +11,10 @@ import (
 	"time"
 )
 
-const columns = "id,user_id,order_no,status,created_at,closed_at,COALESCE((SELECT r.status FROM order_refund r WHERE r.order_no=order_main.order_no AND (r.refund_kind='USER' OR order_main.status IN ('CLOSING','CLOSED')) ORDER BY r.created_at DESC,r.refund_no DESC LIMIT 1),IF(EXISTS(SELECT 1 FROM order_payment_exception x WHERE x.order_no=order_main.order_no AND x.status='REFUND_CREATED' AND order_main.status IN ('CLOSING','CLOSED')),'PENDING','')),payment_deadline,paid_at,refund_deadline,COALESCE(create_failure_code,''),goods_amount,payable_amount,currency_code,order_type,paid_amount,refunded_amount,refunding_amount"
+const columns = "id,user_id,order_no,status,created_at,closed_at,COALESCE((SELECT r.status FROM order_refund r WHERE r.order_no=order_main.order_no AND (r.refund_kind='USER' OR order_main.status IN ('CLOSING','CLOSED')) ORDER BY r.created_at DESC,r.refund_no DESC LIMIT 1),IF(EXISTS(SELECT 1 FROM order_payment_exception x WHERE x.order_no=order_main.order_no AND x.status='REFUND_CREATED' AND order_main.status IN ('CLOSING','CLOSED')),'PENDING','')),payment_deadline,paid_at,refund_deadline,COALESCE(create_failure_code,''),goods_amount,payable_amount,points_used,points_deduct_amount,COALESCE(point_freeze_no,''),(paid_amount>0 AND points_used>0 AND points_consumed=0),currency_code,order_type,paid_amount,refunded_amount,refunding_amount"
 
 type Record struct {
+	Freeze string
 	domain.Summary
 	ID, UID uint64
 }
@@ -22,7 +23,7 @@ type scanner interface{ Scan(...any) error }
 func scan(row scanner, extras ...any) (Record, error) {
 	var m Record
 	var closed, at, paid, refund sql.NullTime
-	args := []any{&m.ID, &m.UID, &m.No, &m.Status, &m.Created.Time, &closed, &m.RefundStatus, &at, &paid, &refund, &m.Failure, &m.Goods, &m.Payable, &m.Currency, &m.Type, &m.Paid, &m.Refunded, &m.Refunding}
+	args := []any{&m.ID, &m.UID, &m.No, &m.Status, &m.Created.Time, &closed, &m.RefundStatus, &at, &paid, &refund, &m.Failure, &m.Goods, &m.Payable, &m.Used, &m.Points, &m.Freeze, &m.Pending, &m.Currency, &m.Type, &m.Paid, &m.Refunded, &m.Refunding}
 	e := row.Scan(append(args, extras...)...)
 	if closed.Valid {
 		m.Closed = &contract.Timestamp{Time: closed.Time}

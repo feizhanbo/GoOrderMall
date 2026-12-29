@@ -63,6 +63,13 @@ func Decode(e event.Envelope) (Payload, error) {
 			return p, ErrInvalid
 		}
 	}
+	if p.Module == "level" || p.Action == "level.publish" || p.TargetType == "LevelRuleVersion" {
+		var snap map[string]string
+		if p.Module != "level" || p.Action != "level.publish" || p.TargetType != "LevelRuleVersion" || p.OperatorType != "ADMIN" || strings.TrimSpace(p.Reason) == "" || len([]rune(p.Reason)) > 500 || string(p.Before) != "null" || json.Unmarshal(p.After, &snap) != nil || len(snap) != 1 || snap["version"] != string(p.TargetID) {
+			return p, ErrInvalid
+		}
+		return p, nil
+	}
 	if p.Module == "seckill" || strings.HasPrefix(p.Action, "seckill.") || strings.HasPrefix(p.TargetType, "Seckill") {
 		var after map[string]string
 		if p.Module != "seckill" || p.OperatorType != "ADMIN" || strings.TrimSpace(p.Reason) == "" || utf8.RuneCountInString(p.Reason) > 500 || string(p.Before) != "null" || json.Unmarshal(p.After, &after) != nil || len(after) != 1 || !ID(after["version"]) {

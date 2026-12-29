@@ -54,11 +54,11 @@ func (s PaidConsumer) Consume(ctx context.Context, e event.Envelope) error {
 }
 
 func (s PaidConsumer) applyCharge(ctx context.Context, t *sql.Tx, x pay.Succeeded, winner bool, eventID, trace, held string) error {
-	var id, user, amount uint64
+	var id, user, amount, used uint64
 	var status, currency, res, prior string
 	var deadline sql.NullTime
 	var why, phase string
-	err := t.QueryRowContext(ctx, `SELECT id,user_id,status,payable_amount,currency_code,COALESCE(reservation_no,''),payment_deadline,COALESCE(winning_payment_no,''),COALESCE(close_reason,''),release_phase FROM order_main WHERE order_no=? AND BINARY order_no=? FOR UPDATE`, x.Order, x.Order).Scan(&id, &user, &status, &amount, &currency, &res, &deadline, &prior, &why, &phase)
+	err := t.QueryRowContext(ctx, `SELECT id,user_id,status,payable_amount,currency_code,COALESCE(reservation_no,''),payment_deadline,COALESCE(winning_payment_no,''),COALESCE(close_reason,''),release_phase,points_used FROM order_main WHERE order_no=? AND BINARY order_no=? FOR UPDATE`, x.Order, x.Order).Scan(&id, &user, &status, &amount, &currency, &res, &deadline, &prior, &why, &phase, &used)
 	if err != nil {
 		return err
 	}
@@ -98,6 +98,14 @@ func (s PaidConsumer) applyCharge(ctx context.Context, t *sql.Tx, x pay.Succeede
 	}
 	if err = db.One(t.ExecContext(ctx, "INSERT INTO order_status_log(order_id,from_status,to_status,operator_type,trace_id) VALUES(?,?,'PAID','SYSTEM',?)", id, status, trace)); err != nil {
 		return err
+	}
+	if err = db.One(t.ExecContext(ctx, "INSERT INTO order_contribution_fact(kind,source_no,order_no,user_id,amount) VALUES('PAID',?,?,?,?)", x.Order, x.Order, user, amount)); err != nil {
+		return err
+	}
+	if used > 0 {
+		if err = s.Enqueue(ctx, t, consumePoints, x.Order, trace, db.Now()); err != nil {
+			return err
+		}
 	}
 	body, err := json.Marshal(api.Paid{Order: x.Order, Payment: x.Payment, User: strconv.FormatUint(user, 10), Amount: amount, Currency: currency, At: x.Paid, Reservation: res})
 	if err != nil {

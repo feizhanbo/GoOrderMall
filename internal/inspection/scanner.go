@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	inv "ordersys/internal/modules/inventory/api"
+	level "ordersys/internal/modules/level/api"
 	order "ordersys/internal/modules/order/api"
 	payment "ordersys/internal/modules/payment/api"
+	point "ordersys/internal/modules/point/api"
 	"sort"
 	"time"
 )
@@ -29,6 +31,8 @@ type Journal interface {
 	CommitPage(context.Context, Cursor, uint64, []Observation) error
 }
 type Scanner struct {
+	Levels    level.Inspector
+	Points    point.InspectionReader
 	Inventory inv.InspectionReader
 	Orders    order.InspectionReader
 	Payments  payment.InspectionReader
@@ -56,6 +60,34 @@ func (s Scanner) Once(ctx context.Context, stream string) (bool, error) {
 	var last uint64
 	count := 0
 	switch stream {
+	case "level":
+		page, e := s.Levels.LevelPage(ctx, cursor.After, limit)
+		if e != nil {
+			return false, e
+		}
+		count = len(page)
+		for _, v := range page {
+			last = v.ID
+			raw, e := json.Marshal(v)
+			if e != nil {
+				return false, e
+			}
+			obs = append(obs, Observation{v.ID, "LEVEL_LEDGER", fmt.Sprint(v.User), "level", "核对净实付、贡献流水及生效版本", raw, !v.Valid, false})
+		}
+	case "point":
+		page, e := s.Points.PointPage(ctx, cursor.After, limit)
+		if e != nil {
+			return false, e
+		}
+		count = len(page)
+		for _, v := range page {
+			last = v.ID
+			raw, e := json.Marshal(v)
+			if e != nil {
+				return false, e
+			}
+			obs = append(obs, Observation{v.ID, "POINT_LEDGER", fmt.Sprint(v.User), "point", "核对账户及积分流水，禁止改写历史", raw, !v.Valid, false})
+		}
 	case "inventory":
 		page, e := s.Inventory.InventoryPage(ctx, cursor.After, limit)
 		if e != nil {

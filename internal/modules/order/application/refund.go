@@ -20,6 +20,8 @@ type RefundService struct {
 	Payment pay.Refunds
 }
 type Refund struct {
+	Points   uint64              `json:"points_returned,omitempty"`
+	Pending  bool                `json:"points_pending,omitempty"`
 	No       string              `json:"refund_no"`
 	Order    string              `json:"order_no"`
 	Payment  string              `json:"payment_no"`
@@ -51,7 +53,16 @@ func (s RefundService) Apply(ctx context.Context, uid uint64, no, key, trace str
 	var body map[string]any
 	body = map[string]any{"reason": a.Reason, "refund_type": a.Type}
 	if a.Type == "PARTIAL" {
-		body["items"] = a.Items
+		// Preserve the original request digest even when a response includes zero cash.
+		type requestItem struct {
+			ID  uint64 `json:"order_item_id,string"`
+			Qty uint64 `json:"quantity"`
+		}
+		items := make([]requestItem, len(a.Items))
+		for idx, v := range a.Items {
+			items[idx] = requestItem{v.ID, v.Qty}
+		}
+		body["items"] = items
 	}
 	if e := enc.Encode(map[string]any{"path": "/api/v1/orders/" + no + "/refunds", "body": body}); e != nil {
 		return out, 0, e
@@ -91,26 +102,29 @@ func (s RefundService) Apply(ctx context.Context, uid uint64, no, key, trace str
 	if status == "REFUNDING" || held != 0 {
 		return out, 0, domain.Fail("REFUND_IN_PROGRESS")
 	}
-	if (status != "PAID" && status != "PARTIALLY_REFUNDED") || payment == "" || !until.Valid || done >= paid {
+	if (status != "PAID" && status != "PARTIALLY_REFUNDED") || payment == "" || !until.Valid || done > paid {
 		return out, 0, domain.Fail("ORDER_STATUS_CONFLICT")
 	}
-	rows, e := t.QueryContext(ctx, "SELECT id,quantity-refunded_qty-refunding_qty,unit_price FROM order_item WHERE order_id=? ORDER BY id FOR UPDATE", id)
+	rows, e := t.QueryContext(ctx, "SELECT id,quantity-refunded_qty-refunding_qty,unit_price,quantity,refunded_qty,points_deduct_amount DIV 100 FROM order_item WHERE order_id=? ORDER BY id FOR UPDATE", id)
 	if e != nil {
 		return out, 0, e
 	}
+	alloc := map[uint64]domain.Allocation{}
 	var lines []domain.Balance
 	for rows.Next() {
 		var x domain.Balance
-		if e = rows.Scan(&x.ID, &x.Qty, &x.Price); e != nil {
+		var al domain.Allocation
+		if e = rows.Scan(&x.ID, &x.Qty, &x.Price, &al.Quantity, &al.Returned, &al.Points); e != nil {
 			rows.Close()
 			return out, 0, e
 		}
+		alloc[x.ID] = al
 		lines = append(lines, x)
 	}
 	if e = rows.Err(); e != nil {
 		return out, 0, e
 	}
-	items, amount, e := a.Price(lines, paid-done)
+	items, amount, e := a.PriceAllocated(lines, paid-done, alloc)
 	if e != nil {
 		return out, 0, e
 	}
@@ -119,7 +133,9 @@ func (s RefundService) Apply(ctx context.Context, uid uint64, no, key, trace str
 		return out, 0, e
 	}
 	now := db.Now()
+	var returned uint64
 	for _, x := range items {
+		returned += (x.Qty*x.Price - x.Amount) / 100
 		if !now.Before(until.Time) {
 			if e = useCredit(ctx, t, num, x, now); e != nil {
 				return out, 0, e
@@ -132,7 +148,7 @@ func (s RefundService) Apply(ctx context.Context, uid uint64, no, key, trace str
 			return out, 0, e
 		}
 	}
-	e = db.One(t.ExecContext(ctx, `INSERT INTO order_refund(refund_no,user_id,order_no,payment_no,refund_kind,refund_type,reason,status,refund_amount,request_digest,idempotency_key,created_at) VALUES(?,?,?,?,'USER',?,?,'PENDING_REVIEW',?,?,?,?)`, num, uid, no, payment, a.Type, a.Reason, amount, hash[:], key, now))
+	e = db.One(t.ExecContext(ctx, `INSERT INTO order_refund(refund_no,user_id,order_no,payment_no,refund_kind,refund_type,reason,status,refund_amount,points_returned,request_digest,idempotency_key,created_at) VALUES(?,?,?,?,'USER',?,?,'PENDING_REVIEW',?,?,?,?,?)`, num, uid, no, payment, a.Type, a.Reason, amount, returned, hash[:], key, now))
 	if e != nil {
 		var dupe *mysql.MySQLError
 		if errors.As(e, &dupe) && dupe.Number == 1062 {

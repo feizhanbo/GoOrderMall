@@ -18,6 +18,8 @@ try {
  if($LASTEXITCODE -ne 0){throw 'Contract validation failed'}
  python scripts/check_seckill_contracts.py
  if($LASTEXITCODE -ne 0){throw 'Seckill contract checks failed'}
+ python scripts/check_point_contracts.py
+ if($LASTEXITCODE -ne 0){throw 'Point contract checks failed'}
  python scripts/check_trade_contracts.py
  if($LASTEXITCODE -ne 0){throw 'Trade contract checks failed'}
  python scripts/check_infra_config.py

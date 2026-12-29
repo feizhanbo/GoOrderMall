@@ -23,7 +23,8 @@
             "payment",
             "order",
             "tasks",
-            "seckill"
+            "seckill",
+            "level"
           ]
         },
         "payload": {
@@ -282,6 +283,47 @@
             "properties": {
               "module": {
                 "const": "seckill"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "anyOf": [
+          {
+            "properties": {
+              "producer": {
+                "const": "level"
+              }
+            }
+          },
+          {
+            "properties": {
+              "payload": {
+                "properties": {
+                  "module": {
+                    "const": "level"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "then": {
+        "properties": {
+          "producer": {
+            "const": "level"
+          },
+          "aggregate_type": {
+            "const": "LevelRuleVersion"
+          },
+          "payload": {
+            "properties": {
+              "module": {
+                "const": "level"
               }
             }
           }

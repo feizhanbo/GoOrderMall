@@ -2679,3 +2679,16 @@ ALTER TABLE seckill_session
  ADD KEY idx_session_maintenance(settled_at,id);
 ALTER TABLE seckill_request ADD COLUMN return_pending TINYINT UNSIGNED NOT NULL DEFAULT 0, ADD KEY idx_transport(session_id,epoch,status);
 ```
+
+## PNT-001 §11～12 迁移约束
+
+00025 采用 §11 point_account、point_ledger，00026 采用 point_freeze。编号区分大小写，utf8mb4_bin，拒绝空白键。积分和累计量限制在 0..2^63−1，version 用 BIGINT UNSIGNED。流水增加 UNIQUE(source_type,source_no,change_type) 和 (user_id,id) 索引，冻结按 ORDER + 订单号唯一。以账户行、冻结行顺序加锁，每次变更版本递增，流水记录前后双余额和有符号差额；point 巡检游标随 00025 初始化。回退只适用于空库或已备份、停写并完成恢复验证的环境。
+后续订单按件保存 SKU、件序、原价分、积分数及现金分。等级贡献流水按来源类型和业务号唯一，保存有符号现金分，用户累计贡献字段保留净分，整贡献由净分 div 100 得出，等级门槛按整贡献，版本快照不可覆盖。
+
+## PNT-004 迁移 00027
+
+复用 order_main 的 points_used、points_deduct_amount、point_freeze_no 及 order_item 积分金额和实付。order_quote 增加 points_used。按 SKU 行总积分整除数量为每件基础积分，余数给前若干件，已退数量为下一件起点，等价于逐件不可变快照。order_refund 增加 points_returned、points_posted，order_main 增加 points_consumed。point_freeze 的 DENIED 为余额不足的持久拒绝凭证，不产生冻结余额或流水。订单本地事务投递消费及返还任务，按订单号、退款号幂等。
+
+## PNT-005 迁移 00028
+
+§23.7 五表。门槛和净额按分，贡献流水使用 DECIMAL(21,0) 保存正反差额、来源类型+号唯一、order_no 关联原单。版本增加 ACTIVE 唯一生成列、发布管理员与幂等键、请求摘要、原因，首版固定 ID 1 为发布串行锁。order_contribution_fact 是 Order 自有已入账事实及投递进度表，唯一 (kind,source_no)，含 order_no、user_id、amount、posted、next_at。迁移补录已入账订单及对应成功用户退款；升级时停旧写入，先迁移再启新版本。level 巡检游标接入 REL-003。

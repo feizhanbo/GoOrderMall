@@ -1093,3 +1093,18 @@ POST /callbacks/v1/refunds/MOCK 采用 §4.4 签名，channel_refund_no 对应�
 未增加 HTTP。Inventory 的 api.QuotaService 接受 DEFAULT、场次与 SKU 组成的 QuotaKey，提供 AllocateQuota、QueryQuota、StopReturn、DrainQuota。ReserveQuota 在 §11.2 所述关联号之外携带可信 UserID，供 OrderPaid 校验。QueryReservation 按 request_no 查原预占，明确不足时返回 REJECTED 且 ReserveQuota 重放仍返回 ErrInsufficient。ConfirmQuota 和 ReleaseQuota 同时核对请求号、订单号、预占号。操作回执含配额流水号、版本，释放去向为 QUOTA 或 STOCK。操作键冲突 ErrConflict，反向终态 ErrTerminal，未查到为 ErrMissing，未查到不代表可释放。
 
 Seckill 的 api.Limits 提供 HoldLimit、PurchaseLimit、ReleaseLimit、QueryLimit 和 QueryBalance。前四项按 request_no 识别操作，余额按场次、SKU 和用户读取。持有上限来自可信配置，拒绝同一余额行换上限。已购必须绑定订单号，未成单释放可空。超额返回 ErrExceeded，不写入限购占用。后续受理在 Seckill 自有事务中复用 Tx.Hold，不能开启第二个独立提交的限购事务。
+
+## PNT-001 §12 补充
+
+账户与流水 GET 仅使用登录身份。账户无参数，流水 page 默认 1、page_size 默认 20（1～100），按流水 ID 倒序，返回 items、total、page、page_size。direction 为 GRANT/FREEZE/CONSUME/RELEASE；amount 正数，balance_after 为可用与冻结之和，同时返回 available_after、frozen_after；biz_type、biz_no 和 description 映射来源及备注。内部仅 Go API，来源类型和编号、动作及幂等键核对，冲突拒绝。冻结按 ORDER 及订单号查询原操作，终态按冻结号幂等。PointGranted、PointFreezeConsumed、PointFreezeReleased v1 由 point 写事务 Outbox。
+PNT-004 预览扩展 points_used（整数）、points_deduct_amount（分，100 倍）、payable_amount（分），此前非零积分仍拒绝。PNT-005 等级 contribution_amount 保留净分单位，整贡献 contribution_points 为净分 div 100，下一等级金额同样按分。
+
+## PNT-004 普通单
+
+points_to_use 为可选非负整数。报价与提交须一致；超限 422 POINT_LIMIT，余额不足 409 POINT_INSUFFICIENT。非零时返回 points_used、points_deduct_amount（分），支付消费写回前 points_pending=true。退款 amount 为现金分，points_returned 表示应返积分，points_pending 表示已批准成功后尚待入账。
+
+## PNT-005 等级契约
+
+GET /api/v1/levels/me、/api/v1/levels/rules 要求用户认证。等级快照含版本、整贡献、净分、权重与下一等级差额（最高级无下一等级）。POST /admin/api/v1/levels/rules/publish 仅超级管理员，要求 Idempotency-Key、原因、当前版本与四级规则，版本不符或幂等冲突 409。详见 [等级契约](../api/openapi/level.yaml)。
+
+消息路由使用 point.granted.v1、point.freeze.consumed.v1、point.freeze.released.v1、level.changed.v1。Worker 建立 ordersys. 前缀持久队列，后续通知消费由 OPS-002 负责。规则发布 Idempotency-Key 为 UUID。

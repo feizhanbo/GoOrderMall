@@ -122,7 +122,7 @@ func TestOrderHTTP(t *testing.T) {
 	const preview = "cart/checkout-preview"
 	call("", preview, buy, "", 401)
 	call(other, preview, buy, "", 404)
-	for _, body := range []string{strings.Replace(buy, "{", `{"price":1,`, 1), strings.Replace(buy, "{", `{"points_to_use":1,`, 1), strings.Replace(buy, "]", `,{"sku_id":"1","quantity":1}]`, 1)} {
+	for _, body := range []string{strings.Replace(buy, "{", `{"price":1,`, 1), strings.Replace(buy, "{", `{"points_to_use":-1,`, 1), strings.Replace(buy, "]", `,{"sku_id":"1","quantity":1}]`, 1)} {
 		call(token, preview, body, "", 400)
 	}
 	var q domain.Quote

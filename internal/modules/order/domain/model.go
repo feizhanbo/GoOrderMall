@@ -42,7 +42,7 @@ func ID(x string) uint64 {
 	return n
 }
 func (r *Request) Normalize(create bool) error {
-	if r.Address == 0 || r.Points != 0 || (r.Items == nil) == (r.Cart == nil) || len(r.Items)+len(r.Cart) < 1 || len(r.Items)+len(r.Cart) > 200 {
+	if r.Address == 0 || (r.Items == nil) == (r.Cart == nil) || len(r.Items)+len(r.Cart) < 1 || len(r.Items)+len(r.Cart) > 200 {
 		return Invalid
 	}
 	if create && (r.Type != "NORMAL" || strings.TrimSpace(r.Quote) == "" || utf8.RuneCountInString(r.Quote) > 64 || utf8.RuneCountInString(r.Remark) > 500 || r.Remark != "" && strings.TrimSpace(r.Remark) == "") {
@@ -75,12 +75,15 @@ type Line struct {
 	Goods uint64 `json:"goods_amount"`
 }
 type Snapshot struct {
+	Deduction uint64
 	Line
 	CartID, Version, Product           uint64
 	SPUNo, SKUNo, ProductName, SKUName string
 	Image                              *string
 }
 type Amount struct {
+	Used     uint64 `json:"points_used,omitempty"`
+	Pending  bool   `json:"points_pending,omitempty"`
 	Goods    uint64 `json:"goods_amount"`
 	Discount uint64 `json:"discount_amount"`
 	Points   uint64 `json:"points_deduct_amount"`

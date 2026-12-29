@@ -67,7 +67,7 @@ func (s Store) Issue(ctx context.Context, uid uint64, r domain.Request, items []
 	if r.Cart != nil {
 		source = "CART"
 	}
-	return q, One(s.DB.ExecContext(ctx, "INSERT INTO order_quote(quote_id,user_id,address_id,source,items_snapshot,goods_amount,issued_at,expires_at) VALUES(?,?,?,?,?,?,?,?)", id, uid, r.Address, source, b, q.Goods, now, q.Expires.Time))
+	return q, One(s.DB.ExecContext(ctx, "INSERT INTO order_quote(quote_id,user_id,address_id,source,items_snapshot,goods_amount,issued_at,expires_at,points_used) VALUES(?,?,?,?,?,?,?,?,?)", id, uid, r.Address, source, b, q.Goods, now, q.Expires.Time, r.Points))
 }
 func (s Store) Enqueue(ctx context.Context, t *sql.Tx, kind, no, trace string, at time.Time) error {
 	w, e := tasks.Bind(t, s.Timeout)
@@ -95,7 +95,8 @@ func (s Store) Anchor(ctx context.Context, uid uint64, key, trace string, digest
 	var b []byte
 	var address uint64
 	var expires time.Time
-	e = t.QueryRowContext(ctx, "SELECT address_id,items_snapshot,expires_at FROM order_quote WHERE user_id=? AND quote_id=? FOR UPDATE", uid, r.Quote).Scan(&address, &b, &expires)
+	var requested uint64
+	e = t.QueryRowContext(ctx, "SELECT address_id,points_used,items_snapshot,expires_at FROM order_quote WHERE user_id=? AND quote_id=? FOR UPDATE", uid, r.Quote).Scan(&address, &requested, &b, &expires)
 	if errors.Is(e, sql.ErrNoRows) {
 		return m, domain.Fail("RESOURCE_NOT_FOUND")
 	}
@@ -112,7 +113,7 @@ func (s Store) Anchor(ctx context.Context, uid uint64, key, trace string, digest
 	if !Now().Before(expires) {
 		return m, domain.Fail("QUOTE_EXPIRED")
 	}
-	if address != r.Address {
+	if requested != r.Points || address != r.Address {
 		return m, domain.Fail("QUOTE_MISMATCH")
 	}
 	var old []domain.Snapshot
@@ -131,8 +132,8 @@ func (s Store) Anchor(ctx context.Context, uid uint64, key, trace string, digest
 		return m, e
 	}
 	m = domain.Summary{Type: "NORMAL", Amount: q.Amount, State: domain.State{No: no, Status: "CREATING", Created: contract.Timestamp{Time: Now()}}}
-	res, e := t.ExecContext(ctx, `INSERT INTO order_main(order_no,user_id,order_type,quote_id,request_digest,remark,status,idempotency_key,address_snapshot,goods_amount,payable_amount,created_at)
- VALUES(?,?,'NORMAL',?,?,?,'CREATING',?,?,?,?,?)`, no, uid, r.Quote, digest, r.Remark, key, raw, q.Goods, q.Payable, m.Created.Time)
+	res, e := t.ExecContext(ctx, `INSERT INTO order_main(order_no,user_id,order_type,quote_id,request_digest,remark,status,idempotency_key,address_snapshot,goods_amount,payable_amount,points_used,points_deduct_amount,created_at)
+ VALUES(?,?,'NORMAL',?,?,?,'CREATING',?,?,?,?,?,?,?)`, no, uid, r.Quote, digest, r.Remark, key, raw, q.Goods, q.Payable, q.Used, q.Points, m.Created.Time)
 	if e = One(res, e); e != nil {
 		return m, e
 	}
@@ -146,8 +147,8 @@ func (s Store) Anchor(ctx context.Context, uid uint64, key, trace string, digest
 			source = x.CartID
 			version = x.Version
 		}
-		if e = One(t.ExecContext(ctx, `INSERT INTO order_item(order_id,spu_id,sku_id,spu_no,sku_no,product_name_snapshot,sku_name_snapshot,image_snapshot,unit_price,quantity,source_item_id,source_version,goods_amount,payable_amount)
- VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, id, x.Product, x.SKU, x.SPUNo, x.SKUNo, x.ProductName, x.SKUName, x.Image, x.Price, x.Quantity, source, version, x.Goods, x.Goods)); e != nil {
+		if e = One(t.ExecContext(ctx, `INSERT INTO order_item(order_id,spu_id,sku_id,spu_no,sku_no,product_name_snapshot,sku_name_snapshot,image_snapshot,unit_price,quantity,source_item_id,source_version,goods_amount,payable_amount,points_deduct_amount)
+ VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, id, x.Product, x.SKU, x.SPUNo, x.SKUNo, x.ProductName, x.SKUName, x.Image, x.Price, x.Quantity, source, version, x.Goods, x.Goods-x.Deduction, x.Deduction)); e != nil {
 			return m, e
 		}
 	}

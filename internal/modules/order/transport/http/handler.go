@@ -121,6 +121,12 @@ func fail(c *gin.Context, e error) {
 	case "RISK_REJECTED":
 		status = 403
 		b.Message = "风控拒绝"
+	case "POINT_LIMIT":
+		status = 422
+		b.Message = "积分超过抵扣上限"
+	case "POINT_INSUFFICIENT":
+		status = 409
+		b.Message = "积分不足"
 	case "QUOTE_EXPIRED", "QUOTE_MISMATCH", "QUOTE_USED", "PRICE_INCREASED", "INVENTORY_INSUFFICIENT":
 		status = 409
 		b.Message = "请重新确认报价或库存"

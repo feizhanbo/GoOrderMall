@@ -9,6 +9,7 @@ import (
 	inv "ordersys/internal/modules/inventory/api"
 	"ordersys/internal/modules/order/domain"
 	db "ordersys/internal/modules/order/infrastructure"
+	point "ordersys/internal/modules/point/api"
 	"ordersys/internal/platform/outbox"
 	"ordersys/internal/platform/tasks"
 	"ordersys/internal/shared/contract"
@@ -20,11 +21,13 @@ import (
 type Recovery struct {
 	db.Store
 	Inventory inv.Service
+	Points    point.Assets
 	Cart      cart.Cleanup
 }
 
 func (s Recovery) Registrations() []tasks.Registration {
 	return []tasks.Registration{
+		s.assetTask(false), s.assetTask(true),
 		{Type: db.Recover, Concurrency: 2, Timeout: s.Timeout, Handler: func(ctx context.Context, t tasks.Task) error {
 			_, e := s.Resume(ctx, t.BizKey, t.TraceID)
 			return tasks.Retryable(e)
@@ -77,6 +80,9 @@ func (s Recovery) Resume(ctx context.Context, no, trace string) (domain.Summary,
 	} else if e != nil {
 		return m.Summary, e
 	} else {
+		if res.Status == inv.Released && m.Used > 0 {
+			return s.complete(ctx, m, xs, res.No, "POINT_INSUFFICIENT", trace, 0)
+		}
 		if res.Status != inv.Reserved || res.BizNo != no || res.No == "" || len(res.Items) != len(req.Items) {
 			return m.Summary, domain.ErrUncertain
 		}
@@ -84,6 +90,27 @@ func (s Recovery) Resume(ctx context.Context, no, trace string) (domain.Summary,
 			if x != req.Items[i] {
 				return m.Summary, domain.ErrUncertain
 			}
+		}
+	}
+	if failure == "" && m.Used > 0 {
+		if s.Points == nil {
+			return m.Summary, domain.ErrUncertain
+		}
+		v, err := s.Points.ByOrder(ctx, no)
+		if errors.Is(err, point.ErrMissing) {
+			v, err = s.Points.Freeze(ctx, m.UID, no, int64(m.Used))
+		}
+		if errors.Is(err, point.ErrInsufficient) {
+			if e = s.Inventory.Release(ctx, res.No); e != nil {
+				return m.Summary, e
+			}
+			failure = "POINT_INSUFFICIENT"
+		} else if err != nil {
+			return m.Summary, err
+		} else if v.Status != "FROZEN" || v.User != m.UID || v.Points != int64(m.Used) || v.Order != no {
+			return m.Summary, domain.ErrUncertain
+		} else {
+			m.Freeze = v.No
 		}
 	}
 	return s.complete(ctx, m, xs, res.No, failure, trace, 30*time.Minute)
@@ -115,7 +142,7 @@ func (s Recovery) complete(ctx context.Context, m db.Record, xs []domain.Snapsho
 	} else {
 		m.Status = "PENDING_PAYMENT"
 		m.Deadline = &contract.Timestamp{Time: now.Add(duration)}
-		e = db.One(t.ExecContext(ctx, "UPDATE order_main SET status=?,reservation_no=?,payment_deadline=?,version=version+1 WHERE id=? AND status='CREATING'", m.Status, reservation, m.Deadline.Time, m.ID))
+		e = db.One(t.ExecContext(ctx, "UPDATE order_main SET status=?,reservation_no=?,point_freeze_no=NULLIF(?,''),payment_deadline=?,version=version+1 WHERE id=? AND status='CREATING'", m.Status, reservation, m.Freeze, m.Deadline.Time, m.ID))
 		if e == nil {
 			if m.Type == "SECKILL" {
 				e = db.One(t.ExecContext(ctx, "UPDATE order_seckill_link SET reservation_no=? WHERE order_no=? AND reservation_no IS NULL", reservation, no))

@@ -1570,7 +1570,8 @@
             "payment",
             "order",
             "tasks",
-            "seckill"
+            "seckill",
+            "level"
           ]
         },
         "action": {
@@ -1600,7 +1601,8 @@
             "seckill.edit",
             "seckill.publish",
             "seckill.disable",
-            "seckill.session"
+            "seckill.session",
+            "level.publish"
           ]
         },
         "target_type": {
@@ -1616,7 +1618,8 @@
             "TaskRetry",
             "InspectionReview",
             "SeckillActivity",
-            "SeckillSession"
+            "SeckillSession",
+            "LevelRuleVersion"
           ]
         },
         "target_id": {
@@ -1895,32 +1898,21 @@
               {
                 "properties": {
                   "module": {
-                    "enum": [
-                      "seckill"
-                    ]
+                    "const": "level"
                   }
                 }
               },
               {
                 "properties": {
                   "action": {
-                    "enum": [
-                      "seckill.create",
-                      "seckill.edit",
-                      "seckill.publish",
-                      "seckill.disable",
-                      "seckill.session"
-                    ]
+                    "const": "level.publish"
                   }
                 }
               },
               {
                 "properties": {
                   "target_type": {
-                    "enum": [
-                      "SeckillActivity",
-                      "SeckillSession"
-                    ]
+                    "const": "LevelRuleVersion"
                   }
                 }
               }
@@ -1929,10 +1921,20 @@
           "then": {
             "properties": {
               "module": {
-                "const": "seckill"
+                "const": "level"
+              },
+              "action": {
+                "const": "level.publish"
+              },
+              "target_type": {
+                "const": "LevelRuleVersion"
               },
               "operator_type": {
                 "const": "ADMIN"
+              },
+              "reason": {
+                "maxLength": 500,
+                "pattern": "\\S"
               },
               "before_data": {
                 "type": "null"
@@ -1949,41 +1951,8 @@
                   "version"
                 ],
                 "additionalProperties": false
-              },
-              "reason": {
-                "maxLength": 500,
-                "pattern": "\\S"
               }
-            },
-            "oneOf": [
-              {
-                "properties": {
-                  "action": {
-                    "enum": [
-                      "seckill.create",
-                      "seckill.edit",
-                      "seckill.publish",
-                      "seckill.disable"
-                    ]
-                  },
-                  "target_type": {
-                    "const": "SeckillActivity"
-                  }
-                }
-              },
-              {
-                "properties": {
-                  "action": {
-                    "enum": [
-                      "seckill.session"
-                    ]
-                  },
-                  "target_type": {
-                    "const": "SeckillSession"
-                  }
-                }
-              }
-            ]
+            }
           },
           "else": {
             "if": {
@@ -1991,21 +1960,32 @@
                 {
                   "properties": {
                     "module": {
-                      "const": "inventory"
+                      "enum": [
+                        "seckill"
+                      ]
                     }
                   }
                 },
                 {
                   "properties": {
                     "action": {
-                      "const": "inventory.adjust"
+                      "enum": [
+                        "seckill.create",
+                        "seckill.edit",
+                        "seckill.publish",
+                        "seckill.disable",
+                        "seckill.session"
+                      ]
                     }
                   }
                 },
                 {
                   "properties": {
                     "target_type": {
-                      "const": "InventoryAdjustment"
+                      "enum": [
+                        "SeckillActivity",
+                        "SeckillSession"
+                      ]
                     }
                   }
                 }
@@ -2014,13 +1994,7 @@
             "then": {
               "properties": {
                 "module": {
-                  "const": "inventory"
-                },
-                "action": {
-                  "const": "inventory.adjust"
-                },
-                "target_type": {
-                  "const": "InventoryAdjustment"
+                  "const": "seckill"
                 },
                 "operator_type": {
                   "const": "ADMIN"
@@ -2031,19 +2005,50 @@
                 "after_data": {
                   "type": "object",
                   "properties": {
-                    "adjustment_no": {
+                    "version": {
                       "type": "string",
-                      "minLength": 1,
-                      "maxLength": 64,
-                      "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+                      "pattern": "^[1-9][0-9]{0,19}$"
                     }
                   },
                   "required": [
-                    "adjustment_no"
+                    "version"
                   ],
                   "additionalProperties": false
+                },
+                "reason": {
+                  "maxLength": 500,
+                  "pattern": "\\S"
                 }
-              }
+              },
+              "oneOf": [
+                {
+                  "properties": {
+                    "action": {
+                      "enum": [
+                        "seckill.create",
+                        "seckill.edit",
+                        "seckill.publish",
+                        "seckill.disable"
+                      ]
+                    },
+                    "target_type": {
+                      "const": "SeckillActivity"
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "action": {
+                      "enum": [
+                        "seckill.session"
+                      ]
+                    },
+                    "target_type": {
+                      "const": "SeckillSession"
+                    }
+                  }
+                }
+              ]
             },
             "else": {
               "if": {
@@ -2051,34 +2056,59 @@
                   {
                     "properties": {
                       "module": {
-                        "const": "order"
-                      }
-                    }
-                  },
-                  {
-                    "properties": {
-                      "target_type": {
-                        "const": "RefundOperation"
+                        "const": "inventory"
                       }
                     }
                   },
                   {
                     "properties": {
                       "action": {
-                        "enum": [
-                          "refund.approve",
-                          "refund.reject",
-                          "refund.query",
-                          "refund.retry",
-                          "refund.mock.trigger"
-                        ]
+                        "const": "inventory.adjust"
+                      }
+                    }
+                  },
+                  {
+                    "properties": {
+                      "target_type": {
+                        "const": "InventoryAdjustment"
                       }
                     }
                   }
                 ]
               },
               "then": {
-                "$ref": "#/$defs/RefundAuditRule"
+                "properties": {
+                  "module": {
+                    "const": "inventory"
+                  },
+                  "action": {
+                    "const": "inventory.adjust"
+                  },
+                  "target_type": {
+                    "const": "InventoryAdjustment"
+                  },
+                  "operator_type": {
+                    "const": "ADMIN"
+                  },
+                  "before_data": {
+                    "type": "null"
+                  },
+                  "after_data": {
+                    "type": "object",
+                    "properties": {
+                      "adjustment_no": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64,
+                        "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+                      }
+                    },
+                    "required": [
+                      "adjustment_no"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
               },
               "else": {
                 "if": {
@@ -2086,71 +2116,34 @@
                     {
                       "properties": {
                         "module": {
-                          "const": "payment"
-                        }
-                      }
-                    },
-                    {
-                      "properties": {
-                        "action": {
-                          "const": "payment.mock.trigger"
+                          "const": "order"
                         }
                       }
                     },
                     {
                       "properties": {
                         "target_type": {
-                          "const": "MockPaymentOperation"
+                          "const": "RefundOperation"
+                        }
+                      }
+                    },
+                    {
+                      "properties": {
+                        "action": {
+                          "enum": [
+                            "refund.approve",
+                            "refund.reject",
+                            "refund.query",
+                            "refund.retry",
+                            "refund.mock.trigger"
+                          ]
                         }
                       }
                     }
                   ]
                 },
                 "then": {
-                  "properties": {
-                    "module": {
-                      "const": "payment"
-                    },
-                    "action": {
-                      "const": "payment.mock.trigger"
-                    },
-                    "target_type": {
-                      "const": "MockPaymentOperation"
-                    },
-                    "operator_type": {
-                      "const": "ADMIN"
-                    },
-                    "before_data": {
-                      "type": "null"
-                    },
-                    "after_data": {
-                      "type": "object",
-                      "properties": {
-                        "payment_no": {
-                          "type": "string",
-                          "pattern": "^[a-f0-9]{32}$"
-                        },
-                        "scenario": {
-                          "type": "string",
-                          "enum": [
-                            "SUCCESS",
-                            "FAILURE",
-                            "UNKNOWN",
-                            "DELAY",
-                            "DROP",
-                            "DUPLICATE",
-                            "OUT_OF_ORDER",
-                            "DOUBLE_CHARGE"
-                          ]
-                        }
-                      },
-                      "required": [
-                        "payment_no",
-                        "scenario"
-                      ],
-                      "additionalProperties": false
-                    }
-                  }
+                  "$ref": "#/$defs/RefundAuditRule"
                 },
                 "else": {
                   "if": {
@@ -2158,117 +2151,190 @@
                       {
                         "properties": {
                           "module": {
-                            "const": "tasks"
+                            "const": "payment"
                           }
                         }
                       },
                       {
                         "properties": {
                           "action": {
-                            "const": "task.retry"
+                            "const": "payment.mock.trigger"
                           }
                         }
                       },
                       {
                         "properties": {
                           "target_type": {
-                            "const": "TaskRetry"
-                          }
-                        }
-                      },
-                      {
-                        "properties": {
-                          "action": {
-                            "const": "inspection.recheck"
-                          }
-                        }
-                      },
-                      {
-                        "properties": {
-                          "target_type": {
-                            "const": "InspectionReview"
+                            "const": "MockPaymentOperation"
                           }
                         }
                       }
                     ]
                   },
                   "then": {
-                    "oneOf": [
-                      {
-                        "properties": {
-                          "module": {
-                            "const": "tasks"
-                          },
-                          "action": {
-                            "const": "task.retry"
-                          },
-                          "target_type": {
-                            "const": "TaskRetry"
-                          },
-                          "operator_type": {
-                            "const": "ADMIN"
-                          },
-                          "before_data": {
-                            "type": "null"
-                          },
-                          "after_data": {
-                            "$ref": "#/$defs/TaskRetrySnapshot"
-                          },
-                          "reason": {
-                            "maxLength": 500,
-                            "pattern": "\\S"
-                          }
-                        }
+                    "properties": {
+                      "module": {
+                        "const": "payment"
                       },
-                      {
+                      "action": {
+                        "const": "payment.mock.trigger"
+                      },
+                      "target_type": {
+                        "const": "MockPaymentOperation"
+                      },
+                      "operator_type": {
+                        "const": "ADMIN"
+                      },
+                      "before_data": {
+                        "type": "null"
+                      },
+                      "after_data": {
+                        "type": "object",
                         "properties": {
-                          "module": {
-                            "const": "tasks"
+                          "payment_no": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{32}$"
                           },
-                          "action": {
-                            "const": "inspection.recheck"
-                          },
-                          "target_type": {
-                            "const": "InspectionReview"
-                          },
-                          "operator_type": {
-                            "const": "ADMIN"
-                          },
-                          "before_data": {
-                            "type": "null"
-                          },
-                          "after_data": {
-                            "type": "object",
-                            "properties": {
-                              "issue_id": {
-                                "type": "string",
-                                "pattern": "^[1-9][0-9]{0,19}$"
-                              }
-                            },
-                            "required": [
-                              "issue_id"
-                            ],
-                            "additionalProperties": false
-                          },
-                          "reason": {
-                            "maxLength": 500,
-                            "pattern": "\\S"
+                          "scenario": {
+                            "type": "string",
+                            "enum": [
+                              "SUCCESS",
+                              "FAILURE",
+                              "UNKNOWN",
+                              "DELAY",
+                              "DROP",
+                              "DUPLICATE",
+                              "OUT_OF_ORDER",
+                              "DOUBLE_CHARGE"
+                            ]
                           }
-                        }
+                        },
+                        "required": [
+                          "payment_no",
+                          "scenario"
+                        ],
+                        "additionalProperties": false
                       }
-                    ]
+                    }
                   },
                   "else": {
-                    "properties": {
-                      "after_data": {
-                        "anyOf": [
-                          {
-                            "$ref": "#/$defs/AuditSnapshot"
-                          },
-                          {
-                            "type": "null"
+                    "if": {
+                      "anyOf": [
+                        {
+                          "properties": {
+                            "module": {
+                              "const": "tasks"
+                            }
                           }
-                        ]
+                        },
+                        {
+                          "properties": {
+                            "action": {
+                              "const": "task.retry"
+                            }
+                          }
+                        },
+                        {
+                          "properties": {
+                            "target_type": {
+                              "const": "TaskRetry"
+                            }
+                          }
+                        },
+                        {
+                          "properties": {
+                            "action": {
+                              "const": "inspection.recheck"
+                            }
+                          }
+                        },
+                        {
+                          "properties": {
+                            "target_type": {
+                              "const": "InspectionReview"
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    "then": {
+                      "oneOf": [
+                        {
+                          "properties": {
+                            "module": {
+                              "const": "tasks"
+                            },
+                            "action": {
+                              "const": "task.retry"
+                            },
+                            "target_type": {
+                              "const": "TaskRetry"
+                            },
+                            "operator_type": {
+                              "const": "ADMIN"
+                            },
+                            "before_data": {
+                              "type": "null"
+                            },
+                            "after_data": {
+                              "$ref": "#/$defs/TaskRetrySnapshot"
+                            },
+                            "reason": {
+                              "maxLength": 500,
+                              "pattern": "\\S"
+                            }
+                          }
+                        },
+                        {
+                          "properties": {
+                            "module": {
+                              "const": "tasks"
+                            },
+                            "action": {
+                              "const": "inspection.recheck"
+                            },
+                            "target_type": {
+                              "const": "InspectionReview"
+                            },
+                            "operator_type": {
+                              "const": "ADMIN"
+                            },
+                            "before_data": {
+                              "type": "null"
+                            },
+                            "after_data": {
+                              "type": "object",
+                              "properties": {
+                                "issue_id": {
+                                  "type": "string",
+                                  "pattern": "^[1-9][0-9]{0,19}$"
+                                }
+                              },
+                              "required": [
+                                "issue_id"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "reason": {
+                              "maxLength": 500,
+                              "pattern": "\\S"
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    "else": {
+                      "properties": {
+                        "after_data": {
+                          "anyOf": [
+                            {
+                              "$ref": "#/$defs/AuditSnapshot"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
                       }
                     }
                   }

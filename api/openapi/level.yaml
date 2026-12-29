@@ -1,0 +1,60 @@
+openapi: 3.1.0
+info: {title: Membership levels, version: 1.0.0}
+components:
+  securitySchemes:
+    user: {type: http, scheme: bearer}
+    admin: {type: http, scheme: bearer}
+paths:
+  /api/v1/levels/me:
+    get:
+      operationId: myLevel
+      security: [{user: []}]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '../schemas/level.json#/$defs/SnapshotResponse'}
+        default:
+          description: Validation, authorization, stale version, conflicting idempotency key or storage failure
+          content:
+            application/json:
+              schema: {$ref: '../schemas/common.json#/$defs/Failure'}
+  /api/v1/levels/rules:
+    get:
+      operationId: levelRules
+      security: [{user: []}]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '../schemas/level.json#/$defs/RulesResponse'}
+        default:
+          description: Validation, authorization, stale version, conflicting idempotency key or storage failure
+          content:
+            application/json:
+              schema: {$ref: '../schemas/common.json#/$defs/Failure'}
+  /admin/api/v1/levels/rules/publish:
+    post:
+      operationId: publishLevelRules
+      security: [{admin: []}]
+      description: SUPER_ADMIN only. Publish the next version and recalculate all levels atomically.
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '../schemas/level.json#/$defs/Publish'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '../schemas/level.json#/$defs/RulesResponse'}
+        default:
+          description: Validation, authorization, stale version, conflicting idempotency key or storage failure
+          content:
+            application/json:
+              schema: {$ref: '../schemas/common.json#/$defs/Failure'}
